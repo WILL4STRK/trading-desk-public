@@ -54,7 +54,8 @@ BOOK_LABELS = {"main": "Main account", "all": "Buy everything", "careful": "Care
                "breakout": "Breakout", "calm_aged": "Calm, 1-7 days", "dip_aged": "Dip, 1-7 days",
                "aged_liquid": "Aged and liquid", "news": "News or trend", "migration": "Migration (P7)",
                "moonshot": "Moonshot (P8)", "quick": "Quick (P9)",
-               "yellow": "Yellow (P10)"}
+               "yellow": "Yellow (P10)",
+               "attention": "Attention (P11)"}
 VIEWS = {
     "l1": {"label": "L1 learner", "study": "docs/MEME.md section 18",
            "starts": "Starts when its study starts: the learner's first scored take after its 300-close warm-up."},
