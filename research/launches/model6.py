@@ -217,7 +217,9 @@ class Prices:
         self._gt_last = 0.0
 
     def save(self):
-        self.path.write_text(json.dumps(self.c, indent=0))
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.c, indent=0))
+        os.replace(tmp, self.path)  # atomic: a crash never leaves a torn cache
 
     def solusd(self, t):
         h = str(int(t // 3600 * 3600))
