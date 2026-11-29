@@ -1,0 +1,95 @@
+{
+ "section": "docs/MEME.md 13.1 Holdout",
+ "computed_at": "2026-11-29 07:25:39.337Z",
+ "pilot_start": "2026-11-21 06:21:35.579Z",
+ "window_uptime_h": 168.0,
+ "uptime_on_record_h": 190.269,
+ "window_end": "2026-11-28 09:09:14.280Z",
+ "window_end_epoch": 1795856954.28,
+ "split_uptime_h": 100.8,
+ "split": "2026-11-25 13:55:47.818Z",
+ "split_epoch": 1795614947.8179998,
+ "segments": [
+  {
+   "start": "2026-11-21 06:21:35.579Z",
+   "end": "2026-11-21 06:37:11.045Z",
+   "h": 0.2599
+  },
+  {
+   "start": "2026-11-21 06:37:34.158Z",
+   "end": "2026-11-21 23:40:34.793Z",
+   "h": 17.0502
+  },
+  {
+   "start": "2026-11-21 23:40:51.551Z",
+   "end": "2026-11-22 18:24:52.186Z",
+   "h": 18.7335
+  },
+  {
+   "start": "2026-11-22 21:10:24.554Z",
+   "end": "2026-11-26 03:35:06.346Z",
+   "h": 78.4116
+  },
+  {
+   "start": "2026-11-26 03:36:32.808Z",
+   "end": "2026-11-29 07:25:23.895Z",
+   "h": 75.8142
+  }
+ ],
+ "off_periods": [
+  {
+   "from": "2026-11-21 06:37:11.045Z",
+   "to": "2026-11-21 06:37:34.158Z",
+   "s": 23.1
+  },
+  {
+   "from": "2026-11-21 23:40:34.793Z",
+   "to": "2026-11-21 23:40:51.551Z",
+   "s": 16.8
+  },
+  {
+   "from": "2026-11-22 18:24:52.186Z",
+   "to": "2026-11-22 21:10:24.554Z",
+   "s": 9932.4
+  },
+  {
+   "from": "2026-11-26 03:35:06.346Z",
+   "to": "2026-11-26 03:36:32.808Z",
+   "s": 86.5
+  }
+ ],
+ "gaps_over_5min": [
+  {
+   "from": "2026-11-22 18:24:52.186Z",
+   "to": "2026-11-22 21:10:24.554Z",
+   "s": 9932.4
+  }
+ ],
+ "counts": {
+  "dev": {
+   "delivered_launches": 33748,
+   "pump": 32963,
+   "sampled": 4874,
+   "window_interrupted": 86,
+   "no_trades_recorded": 1658,
+   "non_sol_quote": 92,
+   "sol_quoted_with_trades": 3038,
+   "sol_quoted_mayhem": 846,
+   "first_launch": "2026-11-21 06:21:38.211Z",
+   "last_launch": "2026-11-25 13:55:45.090Z"
+  },
+  "holdout": {
+   "delivered_launches": 22479,
+   "pump": 21742,
+   "sampled": 3240,
+   "window_interrupted": 0,
+   "no_trades_recorded": 1214,
+   "non_sol_quote": 110,
+   "sol_quoted_with_trades": 1916,
+   "sol_quoted_mayhem": 537,
+   "first_launch": "2026-11-25 13:55:55.261Z",
+   "last_launch": "2026-11-28 09:09:03.236Z"
+  }
+ },
+ "note": "eligibility here is the data funnel only; 'parameters unknown' needs the fill code and is not counted"
+}
