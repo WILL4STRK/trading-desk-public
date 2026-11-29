@@ -448,3 +448,22 @@ trades removed; at least 100 trades; at least 3 of 4 equal time folds positive; 
 trades in each of 4 time slices; still positive without its best 3 **and** best 10 trades; beats its control (L1 vs C0, L2
 vs C0-10). Section 5's distinct-token count applies. Fewer than 100 trades is "inconclusive", not a fail. Results are also
 split by mayhem / non-mayhem for reading; only the whole-universe result counts.
+
+### 13.2 Fill reading (amendment, 2026-11-29, before any holdout read)
+
+**What it fixes.** Section 13.1 says a fill takes the "first state at least 3 s after the decision". That allows two readings:
+- **A.** The first trade stamped at least 3 s after the decision. A coin with no later trade in its window is not bought.
+- **B.** The curve state as it stands at decision + 3 s, that is, the last recorded state at or before then. If no trade is
+  recorded by then, the state in the launch record is used.
+
+**Chosen: B.** Section 13 says a coin that never trades again after entry is "booked, never dropped". Under A, coins that
+stop trading before the decision would drop out of the rule and the control alike. Under B every eligible coin is bought at
+the decision, and 13.1's exits apply unchanged: zero trades after entry is -100 %; no trade in the last 10 minutes sells at
+the last trade price minus 10 %.
+
+**Disclosure.** Dev-side numbers under reading A were computed and seen (2026-11-29) before this choice, by the first run
+of `research/launches/model6.py` on launches created before the locked split. The choice follows from section 13's text,
+not from those numbers. No holdout launch has been read: the lock `C:\Trading\launches\holdout-split.lock` is untouched,
+and the code refuses launches at or after its split. No number in 13 or 13.1 changes: rules, thresholds, fee, size,
+delay, exits, exclusions, split and pass bar stay as written. Reading A's dev numbers are kept in the PR for the record;
+B is the official reading.
