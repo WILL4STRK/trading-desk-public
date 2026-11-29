@@ -33,6 +33,7 @@ from . import memoon as MN
 from . import memoonpilot as MP
 from . import memereentry as MR
 from . import memequick as QK
+from . import memer4 as R4
 from . import notify
 from . import settings as S
 from .paths import ROOT, data_dir
@@ -116,6 +117,16 @@ def _log_429(host, url):
 
 
 _real_get = get           # the tests patch get; this keeps the real one reachable for its own test
+
+
+def _r4_pair(pool, fetch):
+    """One DexScreener pair by pool address, for an R4 position the pass's snapshot did not cover. None if not found."""
+    try:
+        d = fetch("%s/latest/dex/pairs/solana/%s" % (DS, urllib.parse.quote(pool))) or {}
+    except MemeError:
+        return None
+    pairs = (d.get("pairs") or ([d["pair"]] if d.get("pair") else [])) if isinstance(d, dict) else []
+    return next((x for x in pairs if isinstance(x, dict) and x.get("pairAddress") == pool), None)
 
 
 # ---- files -------------------------------------------------------------------------------------------------------
@@ -966,6 +977,23 @@ def _run(now, fetch, demo=False):
         study["error"] = f"{_iso(now)}: {type(err).__name__}: {err}"
         if study.get("incomplete") is None:
             study["incomplete"] = {"ts": now, "reason": "observer error"}
+
+    # R4 recorder (Meambot PREREG-R4.md): an observer on this pass's snapshots and 15-minute clock; decides nothing here
+    r4 = s.get(R4.STATE_KEY)
+    try:
+        if not isinstance(r4, dict) or "deployed_ts" not in r4:
+            r4 = s[R4.STATE_KEY] = R4.new(now)
+            _append(R4.LOG, {"event": "start", "at": _iso(now), "ts": now, "prereg": R4.PREREG})
+        R4.observe(r4, now, [k for k in snap if tracked[k].get("last_decide") == now], snap, screens,
+                   lambda p: R.features_from_pair(p, now * 1000),
+                   lambda pool: _r4_pair(pool, fetch),
+                   R4.rpc_owner if fetch is _real_get else getattr(fetch, "r4_owner", None),
+                   lambda row: _append(R4.LOG, row))
+        r4["error"] = None
+    except Exception as err:
+        if not isinstance(r4, dict):
+            r4 = s[R4.STATE_KEY] = {}
+        r4["error"] = f"{_iso(now)}: {type(err).__name__}: {err}"
 
     # phone alerts for this run's practice buys and sells, built before the prune (it may drop a sold coin's pool)
     try:
