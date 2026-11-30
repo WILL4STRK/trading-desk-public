@@ -125,8 +125,8 @@ def rugger(key):
     m = RG.mark(key)
     if not m:
         return None
-    return {"n": m["n"], "text": m["text"],
-            "coins": [{"symbol": c["symbol"], "mint": c["mint"], "links": links(c["mint"], c["mint"])}
+    return {"pulled": m["pulled"], "crash": m["crash"], "rugcheck": m["rugcheck"], "badges": m["badges"],
+            "coins": [{"symbol": c["symbol"], "mint": c["mint"], "type": c["type"], "links": links(c["mint"], c["mint"])}
                       for c in m["coins"] if valid_mint(c.get("mint"))]}
 
 

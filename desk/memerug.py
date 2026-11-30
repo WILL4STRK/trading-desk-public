@@ -1,21 +1,27 @@
-"""Rugger memory: a ledger of creators whose tracked coins were rugged, and a red mark on new coins by those creators.
+"""Rugger memory: a ledger of creators whose tracked coins were rugged, and a mark on new coins by those creators.
 
 Display and study data only. Nothing here changes the screen verdict, the strict check, the can't-sell block, a rule's
 decision, a shadow's entry or exit, a practice account or a cost. The scan (desk/meme.py) calls observe() after its
 snapshots and note_rugcheck() after each RugCheck report, both wrapped so an error here never reaches the scan; it reads
-creator_rugs() into a shadow's creator_rugs field and the buy and sell alerts. The Terminal reads mark().
+creator_rugs() into a shadow's creator_rugs field and mark() into the buy and sell alerts. The Terminal reads mark().
 
-A tracked Solana coin is rugged when one of these is seen (the first one is recorded):
-  liquidity_pulled  pool liquidity under $1,000 after it had been at least $10,000 (DexScreener snapshots)
-  price_drop_90     the price is 90 % or more under its highest sample of the last hour
-  rugcheck          RugCheck's report says rugged
-Its creator (research/copy/creators.py: fee payer of the mint's earliest transaction, cached) is then written to
-ruggers.jsonl: creator, mint, symbol, when, the signal, peak and final liquidity, and the source. A coin the desk sees
-for the first time whose creator is in the ledger is marked "Creator rugged N coin(s) before", with links to those coins.
-The mark is set once, at first sight, and never changes after.
+A tracked Solana coin is rugged when one of these is seen (the first one is recorded as its type):
+  pulled    pool liquidity under $1,000 after it had been at least $10,000 (DexScreener snapshots)
+  crash     the price is 90 % or more under its highest sample of the last hour
+  rugcheck  RugCheck's report says rugged
+Its creator (research/copy/creators.py: fee payer of the mint's earliest transaction, cached) is then written to the
+desk's own ruggers.jsonl: creator, mint, symbol, when, the type, peak and final liquidity, and the source. A coin the desk
+sees for the first time whose creator is in the ledger gets a mark with a count per type: red "pulled liquidity before
+(N)", amber "earlier coin crashed -90% (N)", red "RugCheck marked an earlier coin rugged (N)". The mark is set once, at
+first sight, and never changes after.
 
-Creator lookups that need the network run on one background thread (Helius, 1 call a second, at most DAY_CREDITS a day);
-a cache hit resolves at once. Until a coin's creator is known its creator_rugs is None (unknown), never 0.
+Seed: on its first pass the desk reads SEED (the one-time backfill, C:\\Trading\\research\\rug-backfill\\ruggers.jsonl)
+through a share-safe read-only handle, and merges the rows it does not have into its own ledger. It never writes SEED.
+
+Helius comes second to the C1 follower. Lookups that need the network run on one background thread at most one call every
+LOOKUP_EVERY_S seconds and DAY_CREDITS a day. After any rate-limit answer (429) they stop for BACKOFF_S. While the
+follower's state.json lists a 429 in its last 10 minutes, they do not run at all. A skipped or failed lookup stays queued:
+the creator stays unknown and is asked again later. Until a coin's creator is known its creator_rugs is None, never 0.
 
     python -m desk.memerug backfill --data <desk data folder> --ledger <out file>   one read-only pass over the history
 """
@@ -23,6 +29,7 @@ import argparse
 import collections
 import json
 import logging
+import os
 import sys
 import threading
 import time
@@ -35,23 +42,64 @@ log = logging.getLogger("desk.memerug")
 
 LEDGER = "ruggers.jsonl"
 WATCH = "rugwatch.json"
+SEED = Path(os.environ.get("RUG_SEED") or r"C:\Trading\research\rug-backfill\ruggers.jsonl")
+FOLLOWER_STATE = Path(os.environ.get("COPY_HOME") or r"C:\Trading\research\copy") / "state.json"
 PEAK_LIQ = 10000.0
 FLOOR_LIQ = 1000.0
 DROP = 0.90
 DROP_WINDOW = 3600
 KEEP_DAYS = 8                  # a watch entry not seen for this long is dropped (the scan tracks a coin at most 7 days)
 DAY_CREDITS = 20000            # Helius credits the desk's creator lookups may use in a UTC day
-LOOKUP_RPS = 1
+LOOKUP_EVERY_S = 2.0           # at most 0.5 Helius calls a second
+BACKOFF_S = 60.0               # after a 429 the desk's lookups wait this long
+FOLLOWER_429_S = 600           # a follower 429 this recent keeps the desk's lookups off
 THREAD = True                  # tests set False and call process() themselves
 
 _lock = threading.Lock()
 _w = {"path": None, "coins": None}
 _q = collections.deque()
 _worker = {"thread": None, "creators": None, "day": None, "start_credits": 0}
+_gate = {"until": 0.0}
+_seeded = set()
 
 
 def folder():
     return data_dir() / "accounts" / "meme"
+
+
+def _CR():
+    from research.copy import creators as CR
+    return CR
+
+
+class DeskHelius:
+    """The desk's Helius: one call every LOOKUP_EVERY_S, one try per call, and a 429 closes the gate for BACKOFF_S."""
+
+    def __init__(self, h, clock=time.time):
+        from research.copy import common as C
+        self.h, self.clock = h, clock
+        h.pace = C.Pacer(1, LOOKUP_EVERY_S)
+
+    @property
+    def credits(self):
+        return self.h.credits
+
+    def rpc(self, method, params):
+        n = len(self.h.r429)
+        try:
+            return self.h.rpc(method, params, tries=1)
+        finally:
+            if len(self.h.r429) > n:
+                _gate["until"] = self.clock() + BACKOFF_S
+
+
+def make_lookup():
+    try:
+        from research.copy import common as C
+        return _CR().Creators(DeskHelius(C.Helius(C.load_key())))
+    except Exception as e:                                 # no key, no package: lookups off
+        log.warning("rug memory: creator lookups off: %s", e)
+        return None
 
 
 def _creators():
@@ -61,19 +109,26 @@ def _creators():
     return _worker["creators"] or None
 
 
-def make_lookup():
+def follower_429s(now=None, path=None):
+    """How many Helius 429s the C1 follower's state.json lists in the last FOLLOWER_429_S seconds (0 if unreadable)."""
+    from . import memeseasons
+    now = time.time() if now is None else now
     try:
-        from research.copy import common as C
-        from research.copy import creators as CR
-        return CR.Creators(C.Helius(C.load_key(), rps=LOOKUP_RPS))
-    except Exception as e:                                 # no key, no package: cache-free, lookups off
-        log.warning("rug memory: creator lookups off: %s", e)
-        return None
+        st = json.loads(memeseasons.read_shared(path or FOLLOWER_STATE).decode("utf-8") or "{}")
+    except (OSError, ValueError, UnicodeDecodeError):
+        return 0
+    ts = st.get("helius_429") if isinstance(st, dict) else None
+    return sum(1 for t in ts or [] if isinstance(t, (int, float)) and now - t < FOLLOWER_429_S)
 
 
-def _CR():
-    from research.copy import creators as CR
-    return CR
+def blocked(now=None):
+    """Why the desk may not call Helius now, or None."""
+    now = time.time() if now is None else now
+    if now < _gate["until"]:
+        return "own 429: backing off"
+    if follower_429s(now):
+        return "the C1 follower had a 429 in the last %d min" % (FOLLOWER_429_S // 60)
+    return None
 
 
 def _coins():
@@ -93,12 +148,30 @@ def reset_memory():
     with _lock:
         _w.update(path=None, coins=None)
         _q.clear()
+        _seeded.clear()
+        _gate["until"] = 0.0
+
+
+def merge_seed(seed=None):
+    """Once per data folder and process: rows of SEED whose mint is not in the desk's ledger are added to it (one atomic
+    write). SEED is read through a share-safe handle and never written. Returns how many rows were added."""
+    from . import memeseasons
+    own = folder() / LEDGER
+    if str(own) in _seeded:
+        return 0
+    _seeded.add(str(own))
+    CR = _CR()
+    rows = CR.parse_ledger(memeseasons.read_shared(Path(seed or SEED)))
+    n = CR.append_many(own, rows) if rows else 0
+    if n:
+        log.info("rug memory: %d seed rows merged", n)
+    return n
 
 
 # ---- signals -----------------------------------------------------------------------------------------------------------------
 
 def signal(w, liq, px, now):
-    """Update one coin's watch entry with a sample and return the rug signal it shows, or None."""
+    """Update one coin's watch entry with a sample and return the rug type it shows (pulled, crash), or None."""
     if isinstance(liq, (int, float)) and liq == liq:
         w["peak_liq"] = max(w.get("peak_liq") or 0.0, float(liq))
         w["liq"] = float(liq)
@@ -107,11 +180,11 @@ def signal(w, liq, px, now):
     if isinstance(px, (int, float)) and px > 0:
         hi = max((h[1] for h in hist), default=None)
         if hi and px / hi <= (1 - DROP) + 1e-9:
-            hit = "price_drop_90"
+            hit = "crash"
         hist.append([now, float(px)])
     w["px"] = hist[-120:]
     if (w.get("peak_liq") or 0) >= PEAK_LIQ and isinstance(liq, (int, float)) and liq < FLOOR_LIQ:
-        hit = "liquidity_pulled"
+        hit = "pulled"
     return hit
 
 
@@ -128,6 +201,10 @@ def _rug(w, key, sig, now, source):
 def observe(tracked, snap, now):
     """After the scan's snapshots: watch every tracked Solana coin with a sample. Reads tracked and snap only."""
     with _lock:
+        try:
+            merge_seed()
+        except Exception as e:                            # a bad seed never stops the watch
+            log.warning("rug memory: seed not merged: %s", e)
         coins = _coins()
         CR = _CR()
         for k in snap:
@@ -186,9 +263,9 @@ def _record(w):
     if not w.get("creator"):
         return
     _CR().append_ledger(folder() / LEDGER, {
-        "creator": w["creator"], "mint": w["mint"], "symbol": w.get("symbol"), "when": time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(r["ts"])),
-        "ts": r["ts"], "signal": r["signal"], "peak_liq": r.get("peak_liq"), "final_liq": r.get("final_liq"),
-        "source": r["source"]})
+        "creator": w["creator"], "mint": w["mint"], "symbol": w.get("symbol"),
+        "when": time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(r["ts"])), "ts": r["ts"], "signal": r["signal"],
+        "peak_liq": r.get("peak_liq"), "final_liq": r.get("final_liq"), "source": r["source"]})
 
 
 def _drain_known():
@@ -198,30 +275,43 @@ def _drain_known():
             _record(w)
 
 
-def process(n=None):
-    """Run the queued creator lookups (n at most). The worker thread calls this; tests call it directly."""
+def process(n=None, now=None):
+    """Run queued creator lookups (n at most). Stops, leaving the queue as it is, while Helius is off limits or the day's
+    credits are spent; a lookup that fails goes back to the end of the queue. The worker thread calls this; tests call it
+    directly. Returns the number of lookups finished."""
     done = 0
     while _q and (n is None or done < n):
         with _lock:
             if not _q:
                 break
-            kind, k = _q.popleft()
+            kind, k = _q[0]
             w = _coins().get(k)
-        done += 1
-        if not w or w.get("looked"):
-            with _lock:
+            if not w or w.get("looked"):
+                _q.popleft()
                 if w:
                     _record(w)
                     _save()
-            continue
+                continue
         cr = _creators()
-        if cr is None or not _budget(cr):
-            continue
-        c = cr.lookup(w["mint"])
+        if cr is None:
+            with _lock:
+                _q.clear()
+            break
+        if blocked(now) or not _budget(cr):
+            break
+        with _lock:
+            if _q and _q[0] == (kind, k):
+                _q.popleft()
+        c = cr.try_lookup(w["mint"])
+        if c is _CR().MISSING:                           # a 429 or a network error: asked again later
+            with _lock:
+                _q.append((kind, k))
+            break
         with _lock:
             _resolve(w, c)
             _record(w)
             _save()
+        done += 1
     return done
 
 
@@ -247,7 +337,7 @@ def _start_worker():
         while True:
             try:
                 if not process(1):
-                    time.sleep(2.0)
+                    time.sleep(5.0)
             except Exception as e:                       # a lookup error never stops the thread
                 log.warning("rug memory: %s", e)
                 time.sleep(5.0)
@@ -259,28 +349,31 @@ def _start_worker():
 # ---- what others read ---------------------------------------------------------------------------------------------------------
 
 def creator_rugs(key):
-    """For shadows and alerts: how many coins this coin's creator rugged before (0 = known, none), or None (unknown)."""
+    """For shadows: {"pulled", "crash", "rugcheck"} counts of the creator's earlier rugged coins (all 0 = known, none),
+    or None (creator unknown or not looked up yet)."""
     try:
         with _lock:
             w = _coins().get(key)
             m = (w or {}).get("mark")
             if m is not None:
-                return int(m.get("n") or 0)
-            return 0 if w and w.get("looked") and w.get("creator") else None
+                return _CR().counts(m)
+            return _CR().counts({}) if w and w.get("looked") and w.get("creator") else None
     except Exception:
         return None
 
 
 def mark(key):
-    """For the Terminal and alerts: {"n", "text", "coins": [{mint, symbol}]} when the creator rugged at least one coin
-    before, else None."""
+    """For the Terminal and alerts: {"pulled", "crash", "rugcheck", "badges": [{type, n, tone, text}], "coins": [{mint,
+    symbol, type}]} when the creator has at least one earlier rugged coin, else None."""
     try:
+        CR = _CR()
         with _lock:
             m = ((_coins().get(key) or {}).get("mark")) or None
-        if not m or not m.get("n"):
+        if not CR.any_rug(m):
             return None
-        return {"n": int(m["n"]), "text": _CR().badge_text(int(m["n"])),
-                "coins": [{"mint": c["mint"], "symbol": c.get("symbol") or ""} for c in m.get("coins") or []][:10]}
+        return dict(CR.counts(m), badges=CR.badges(m),
+                    coins=[{"mint": c["mint"], "symbol": c.get("symbol") or "", "type": c.get("type")}
+                           for c in m.get("coins") or []][:10])
     except Exception:
         return None
 
@@ -351,7 +444,7 @@ def rugs_in(series):
     for ts, liq, px, dead, src in series:
         sig = signal(w, liq, px, ts)
         if dead and (w.get("peak_liq") or 0) >= PEAK_LIQ:
-            sig = "liquidity_pulled"
+            sig = "pulled"
         if sig:
             return {"signal": sig, "ts": ts, "peak_liq": w.get("peak_liq"),
                     "final_liq": liq if liq is not None else None, "source": "backfill:" + src}

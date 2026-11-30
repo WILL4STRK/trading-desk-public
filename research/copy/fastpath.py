@@ -161,6 +161,11 @@ def _num(x):
     return ("%%.%df" % min(20, max(4, i - 1 + 3))) % x
 
 
+def _counts(rug):
+    from research.copy import creators as CR
+    return CR.counts(rug)
+
+
 def push_text(tag, side, symbol, mint, own_sol_px, sol_usd, sol, since_buy=None, rug=None):
     """(title, message) of a call. Everything in it comes from the wallet's own swap, the tag and memory. rug: the rug
     memory's mark for the mint's creator (research/copy/creators.py), from local files only; display, never scoring."""
@@ -170,11 +175,8 @@ def push_text(tag, side, symbol, mint, own_sol_px, sol_usd, sol, since_buy=None,
         title += " · since buy: %+.1f%%" % since_buy
     links = ["https://dexscreener.com/solana/%s" % mint, "https://solscan.io/token/%s" % mint,
              "https://rugcheck.xyz/tokens/%s" % mint]
-    warn = ""
-    if rug and rug.get("n"):
-        n = int(rug["n"])
-        warn = "WARNING: Creator rugged %d coin%s before\n" % (n, "" if n == 1 else "s") + "".join(
-            "  %s https://dexscreener.com/solana/%s\n" % (c.get("symbol") or "?", c["mint"]) for c in (rug.get("coins") or [])[:3])
+    from research.copy import creators as CR
+    warn = "".join(x + "\n" for x in CR.alert_lines(rug))
     return title, "%s\n%s%s\n%s" % (title, warn, "\n".join(links), C.ALERT_DISCLAIMER)
 
 
@@ -282,7 +284,7 @@ class FastPath:
                "px_push": q.get("px"), "t_px": q.get("t"), "pool": q.get("pool"),
                "t_chain": s.get("ts"), "t_seen": t_seen, "t_push": t_push, "src": s["src"], "push": status,
                "title": title, "buy_id": buy["id"] if buy else None, "since_buy_pct": since,
-               "creator_rugs": rug["n"] if rug else None}
+               "creator_rugs": _counts(rug)}
         append_atomic(self.calls_path, row)
         self.ids.add(cid)
         if s["side"] == "buy":

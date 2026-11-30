@@ -610,7 +610,9 @@ details.disc summary:hover{background:oklch(1 0 0 / .04)}
 .wl-sym{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
 .wl-badge{flex:none;font-size:10.5px;font-weight:700;border-radius:9px;padding:0 6px;line-height:16px}
 .wl-badge.bad{background:var(--stopBg);color:var(--stop)} .wl-badge.warn{background:var(--warnBg);color:var(--warn)}
-.wl-rug{margin-left:4px} .wl-rug[hidden]{display:none}
+.wl-rugs{display:inline-flex;gap:3px;margin-left:4px;min-width:0;overflow:hidden} .wl-rugs[hidden]{display:none}
+.wl-rug{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px}
+.t-rug-bad{color:var(--stop);font-weight:700} .t-rug-warn{color:var(--warn);font-weight:700}
 .t-rugger{margin:6px 0} .t-rugger .tx-link{margin-right:8px}
 .wl-spark{grid-area:spark;width:40px;height:18px;align-self:center}
 .wl-spark path{fill:none;stroke:var(--label2);stroke-width:1.3}

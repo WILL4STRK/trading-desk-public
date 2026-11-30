@@ -41,6 +41,10 @@ class DeskCase(unittest.TestCase):
         rt = mock.patch.object(memerug, "THREAD", False)
         rt.start()
         self.addCleanup(rt.stop)
+        for name in ("SEED", "FOLLOWER_STATE"):           # never the real research folder
+            rp = mock.patch.object(memerug, name, memerug.Path(self.tmp) / ("no-" + name.lower()))
+            rp.start()
+            self.addCleanup(rp.stop)
         self.addCleanup(memerug.reset_memory)
         # registered last, so it runs first: wait for model threads while the temp DESK_DATA and fakes are in place
         self.addCleanup(_join_desk_threads)

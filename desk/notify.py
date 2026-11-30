@@ -192,15 +192,14 @@ def meme_links(chain, token, pool):
 
 
 def rugger_lines(m):
-    """The rug memory's mark (desk/memerug.py mark()): "Creator rugged N coin(s) before" and up to 3 of those coins as
-    DexScreener links. Display only. Nothing when the creator has no rug or is unknown."""
-    if not isinstance(m, dict) or not m.get("n"):
+    """The rug memory's mark (desk/memerug.py mark()): one line per rug type (pulled liquidity, a -90% crash, RugCheck
+    rugged) and up to 3 of the earlier coins as DexScreener links. Display only. Nothing when there is no rug."""
+    if not isinstance(m, dict):
         return []
+    from research.copy import creators as CR
     q = lambda a: urllib.parse.quote(str(a), safe="")
-    out = ["WARNING: %s" % m.get("text")]
-    for c in (m.get("coins") or [])[:3]:
-        out.append("  %s https://dexscreener.com/solana/%s" % (c.get("symbol") or "?", q(c.get("mint"))))
-    return out
+    m = dict(m, coins=[dict(c, mint=q(c.get("mint"))) for c in m.get("coins") or [] if isinstance(c, dict)])
+    return CR.alert_lines(m)
 
 
 def meme_message(ev):

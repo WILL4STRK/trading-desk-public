@@ -60,19 +60,29 @@ const TERMINAL = (() => {
     return {n, cls: red ? "bad" : "warn", label: n + " failed check" + (n === 1 ? "" : "s") + (red ? "" : " (strict or unknown only)")}; };
 
   // the rug memory's red mark (desk/memerug.py): display only, set once when the desk first sees the coin
-  const rugN = c => { const n = Math.floor(Number(c && c.rugger && c.rugger.n)); return n > 0 && isFinite(n) ? n : 0; };
-  const rugText = c => { const n = rugN(c); return n ? `Creator rugged ${n} coin${n === 1 ? "" : "s"} before` : ""; };
-  const rugLabel = c => rugN(c) ? "rug " + rugN(c) : "";
+  // red: pulled liquidity, RugCheck rugged; amber: an earlier coin crashed -90% within an hour. Texts are built here from
+  // the counts only, never taken from the server.
+  const RUG_TYPES = [["pulled", "bad", n => `pulled liquidity before (${n})`], ["rugcheck", "bad", n => `RugCheck marked an earlier coin rugged (${n})`],
+    ["crash", "warn", n => `earlier coin crashed -90% (${n})`]];
+  const rugCount = (c, t) => { const n = Math.floor(Number(c && c.rugger && c.rugger[t])); return n > 0 && isFinite(n) ? n : 0; };
+  const rugBadges = c => RUG_TYPES.filter(([t]) => rugCount(c, t)).map(([t, cls, text]) => ({type: t, cls, text: text(rugCount(c, t))}));
+  const rugN = c => RUG_TYPES.reduce((s, [t]) => s + rugCount(c, t), 0);
+  const rugHtml = c => rugBadges(c).map(b => `<span class="wl-badge ${b.cls} wl-rug" title="${esc(b.text)}">${esc(b.text)}</span>`).join("");
+  const rugText = c => rugBadges(c).map(b => b.text).join(" · ");
+  const RUG_WORD = {pulled: "pulled", crash: "crashed", rugcheck: "RugCheck"};
   function ruggerBox(c) {
-    if (!rugN(c)) return "";
-    const coins = ((c.rugger || {}).coins || []).map(x => ext("dexscreener", (x.links || {}).dexscreener, x.symbol || "?")).filter(Boolean);
-    return `<div class="callout bad t-rugger" role="note"><b>${esc(rugText(c))}</b>${coins.length ? `<div class="t-small">${coins.join(" ")}</div>` : ""}</div>`;
+    const bs = rugBadges(c);
+    if (!bs.length) return "";
+    const red = bs.some(b => b.cls === "bad");
+    const coins = ((c.rugger || {}).coins || []).map(x => { const a = ext("dexscreener", (x.links || {}).dexscreener, x.symbol || "?");
+      return a ? `${a}<span class="t-small">${esc(RUG_WORD[x.type] || "")}</span>` : ""; }).filter(Boolean);
+    return `<div class="callout ${red ? "bad" : "warn"} t-rugger" role="note"><b>Creator:</b> ${bs.map(b => `<span class="t-rug-${b.cls}">${esc(b.text)}</span>`).join(" · ")}${coins.length ? `<div class="t-small">${coins.join(" ")}</div>` : ""}</div>`;
   }
 
   function rowHtml(c, id) {
     const b = badge(c);
     return `<div class="wl-row" role="option" id="${esc(id)}" data-tkey="${esc(c.key)}" aria-selected="false">
-      <div class="wl-a"><b class="wl-sym" data-f="sym" title="${esc(c.symbol || "?")}">${esc(c.symbol || "?")}</b><span class="wl-badge ${b.cls}" data-f="badge" title="${esc(b.label)}">${b.n}</span><span class="wl-badge bad wl-rug" data-f="rug" title="${esc(rugText(c))}"${rugN(c) ? "" : " hidden"}>${esc(rugLabel(c))}</span></div>
+      <div class="wl-a"><b class="wl-sym" data-f="sym" title="${esc(c.symbol || "?")}">${esc(c.symbol || "?")}</b><span class="wl-badge ${b.cls}" data-f="badge" title="${esc(b.label)}">${b.n}</span><span class="wl-rugs" data-f="rug" title="${esc(rugText(c))}"${rugN(c) ? "" : " hidden"}>${rugHtml(c)}</span></div>
       <svg class="wl-spark" viewBox="0 0 52 18" aria-hidden="true"><path data-f="spark" d="${sparkPath(c)}"/></svg>
       <div class="wl-px num" data-f="px">${price(c.px)}</div>
       <div class="wl-b num"><span data-f="liq">${money(c.liq)}</span><span class="wl-strong" data-f="strong" title="last strong">${short(c.last_strong_ts)}</span></div>
@@ -465,7 +475,7 @@ const TERMINAL = (() => {
     setText(f("sym"), c.symbol || "?"); if (f("sym").title !== (c.symbol || "?")) f("sym").title = c.symbol || "?"; setText(f("px"), price(c.px)); setText(f("liq"), money(c.liq)); setText(f("strong"), short(c.last_strong_ts));
     const ch = f("r1h"); setText(ch, pct(c.r1h)); const cls = "wl-chg num " + tone(c.r1h); if (ch.className.trim() !== cls.trim()) ch.className = cls;
     const b = badge(c), be = f("badge"); setText(be, String(b.n)); if (!be.classList.contains(b.cls)) be.className = "wl-badge " + b.cls; be.title = b.label;
-    const rg = f("rug"); if (rg) { setText(rg, rugLabel(c)); rg.hidden = !rugN(c); rg.title = rugText(c); }
+    const rg = f("rug"); if (rg) { const h = rugHtml(c); if (rg.innerHTML !== h) rg.innerHTML = h; rg.hidden = !rugN(c); rg.title = rugText(c); }
     const d = sparkPath(c), sp = f("spark"); if (sp.getAttribute("d") !== d) sp.setAttribute("d", d);
     r.classList.remove("gone"); r.removeAttribute("aria-disabled");
   }
@@ -676,6 +686,6 @@ const TERMINAL = (() => {
            polling: !!(LIVE.timer || LIVE.ctrl || LIVE.busy)},
     lastBar: CHD && CHD.bars.length ? Object.assign({}, CHD.bars.at(-1)) : null});
   return {load, inspect, price, livePrice, priceCandles, tickCandles, tickOk, solPrice, decodeCurve, decodePool, decodeTokenAccount, decodeMintDecimals,
-          curvePriceSol, poolPriceSol, curveAddress, findPda, b58decode, b58encode, b64bytes, checkItems, shortCheck, esc, validMint, validTxid, gate, manualRow, tradeFrom, ago, rowHtml, tokenPanel, botRow, sortCoins, matches, diff, sparkPath, sparkPoints, badge, precision, rugN, rugText, ruggerBox};
+          curvePriceSol, poolPriceSol, curveAddress, findPda, b58decode, b58encode, b64bytes, checkItems, shortCheck, esc, validMint, validTxid, gate, manualRow, tradeFrom, ago, rowHtml, tokenPanel, botRow, sortCoins, matches, diff, sparkPath, sparkPoints, badge, precision, rugN, rugText, rugBadges, ruggerBox};
 })();
 if (typeof module !== "undefined") module.exports = TERMINAL;

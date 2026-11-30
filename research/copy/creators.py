@@ -81,9 +81,16 @@ class Creators:
         return MISSING
 
     def lookup(self, mint):
+        """The creator, or None (unknown, or a lookup that failed and will be asked again)."""
+        c = self.try_lookup(mint)
+        return None if c is MISSING else c
+
+    def try_lookup(self, mint):
+        """Like lookup(), but MISSING when the network failed (a 429, a timeout, the credit cap): nothing is cached, so a
+        later call asks again. None means looked up and unknown, and that is cached."""
         hit = self.cached(mint)
         if hit is not MISSING or self.fx.h is None:
-            return None if hit is MISSING else hit
+            return hit
 
         def go():
             first = None
@@ -104,69 +111,129 @@ class Creators:
         try:
             return self.fx._cached("creator", mint, go).get("creator")
         except (RuntimeError, C.CreditCap):
-            return None                                   # not cached: a later lookup asks again
+            return MISSING                                # not cached: a later lookup asks again
 
 
 # ---- the ledger --------------------------------------------------------------------------------------------------------------
 
-def read_ledger(path=None):
-    """The ledger rows, oldest first. A missing or unreadable file is an empty ledger; a bad line is skipped."""
-    p = Path(path or LEDGER)
-    try:
-        raw = p.read_bytes()
-    except OSError:
-        return []
+TYPES = ("pulled", "crash", "rugcheck")
+OLD_NAMES = {"liquidity_pulled": "pulled", "price_drop_90": "crash"}   # the first backfill's names
+ORDER = ("pulled", "rugcheck", "crash")                                 # red evidence first
+BADGE = {"pulled": "pulled liquidity before (%d)", "crash": "earlier coin crashed -90%% (%d)",
+         "rugcheck": "RugCheck marked an earlier coin rugged (%d)"}
+TONE = {"pulled": "bad", "crash": "warn", "rugcheck": "bad"}
+ALERT = {"pulled": "WARNING: creator pulled liquidity before (%d)",
+         "crash": "Caution: creator's earlier coin crashed -90%% (%d)",
+         "rugcheck": "WARNING: RugCheck marked an earlier coin by this creator rugged (%d)"}
+
+
+def rug_type(row):
+    """pulled, crash or rugcheck for a ledger row (older names mapped), or None."""
+    t = row.get("signal") if isinstance(row, dict) else None
+    t = OLD_NAMES.get(t, t)
+    return t if t in TYPES else None
+
+
+def parse_ledger(raw):
+    """Rows from the ledger's bytes; a bad line or an unknown type is skipped, and older type names are mapped."""
     out = []
-    for ln in raw.splitlines():
+    for ln in (raw or b"").splitlines():
         try:
             r = json.loads(ln.decode("utf-8"))
         except (ValueError, UnicodeDecodeError):
             continue
-        if isinstance(r, dict) and isinstance(r.get("creator"), str) and isinstance(r.get("mint"), str):
-            out.append(r)
+        if isinstance(r, dict) and isinstance(r.get("creator"), str) and isinstance(r.get("mint"), str) and rug_type(r):
+            out.append(dict(r, signal=rug_type(r)))
     return out
 
 
-def append_ledger(path, row):
-    """One line, atomically: old bytes + the line to a temp file, fsync, os.replace. A mint already in the ledger is not
-    written again (returns False). The path is always given: LEDGER is the readers' default only, never a write target."""
+def read_ledger(path=None):
+    """The ledger rows, oldest first. A missing or unreadable file is an empty ledger."""
+    try:
+        raw = Path(path or LEDGER).read_bytes()
+    except OSError:
+        return []
+    return parse_ledger(raw)
+
+
+def append_many(path, rows):
+    """Rows whose mint is not in the ledger yet, in one atomic write: old bytes + the lines to a temp file, fsync,
+    os.replace. Returns how many were written. The path is always given: LEDGER is the readers' default only."""
     if not path:
-        raise ValueError("append_ledger needs an explicit path")
+        raise ValueError("the ledger write needs an explicit path")
     p = Path(path)
-    if any(r["mint"] == row["mint"] for r in read_ledger(p)):
-        return False
+    have = {r["mint"] for r in read_ledger(p)}
+    new = []
+    for r in rows:
+        if r["mint"] not in have:
+            have.add(r["mint"])
+            new.append(r)
+    if not new:
+        return 0
     try:
         old = p.read_bytes()
     except FileNotFoundError:
         old = b""
     if old and not old.endswith(b"\n"):
         old += b"\n"
-    C.atomic_write(p, (old + json.dumps(row, separators=(",", ":")).encode("utf-8") + b"\n").decode("utf-8"))
-    return True
+    lines = b"".join(json.dumps(r, separators=(",", ":")).encode("utf-8") + b"\n" for r in new)
+    C.atomic_write(p, (old + lines).decode("utf-8"))
+    return len(new)
+
+
+def append_ledger(path, row):
+    """One row (see append_many). False when its mint is already in the ledger."""
+    return append_many(path, [row]) == 1
 
 
 def by_creator(rows):
-    """{creator: [{mint, symbol, ts}]}, one entry per rugged mint, in ledger order."""
+    """{creator: [{mint, symbol, type, ts}]}, one entry per rugged mint, in ledger order."""
     out, seen = {}, set()
     for r in rows:
-        if r["mint"] in seen:
+        if r["mint"] in seen or not rug_type(r):
             continue
         seen.add(r["mint"])
-        out.setdefault(r["creator"], []).append({"mint": r["mint"], "symbol": str(r.get("symbol") or ""), "ts": r.get("ts")})
+        out.setdefault(r["creator"], []).append({"mint": r["mint"], "symbol": str(r.get("symbol") or ""),
+                                                 "type": rug_type(r), "ts": r.get("ts")})
     return out
 
 
 def mark(creator, rows, mint=None):
-    """{"n": coins this creator rugged before (this mint left out), "coins": [{mint, symbol}]}, or None when the
-    creator is unknown. n is 0 for a known creator with no rug."""
+    """{"pulled": n, "crash": n, "rugcheck": n, "coins": [{mint, symbol, type}]} for the creator's earlier rugged coins
+    (this mint left out), or None when the creator is unknown. All zero for a known creator with no rug."""
     if not creator:
         return None
     coins = [c for c in by_creator(rows).get(creator, []) if c["mint"] != mint]
-    return {"n": len(coins), "coins": [{"mint": c["mint"], "symbol": c["symbol"]} for c in coins]}
+    out = {t: sum(1 for c in coins if c["type"] == t) for t in TYPES}
+    out["coins"] = [{"mint": c["mint"], "symbol": c["symbol"], "type": c["type"]} for c in coins]
+    return out
 
 
-def badge_text(n):
-    return "Creator rugged %d coin%s before" % (n, "" if n == 1 else "s")
+def counts(m):
+    """{pulled, crash, rugcheck} of a mark (the creator_rugs study field), or None."""
+    return {t: int(m.get(t) or 0) for t in TYPES} if isinstance(m, dict) else None
+
+
+def any_rug(m):
+    return isinstance(m, dict) and any(int(m.get(t) or 0) > 0 for t in TYPES)
+
+
+def badges(m):
+    """[{"type", "n", "tone" (bad = red, warn = amber), "text"}], one per rug type the creator has, red ones first."""
+    if not any_rug(m):
+        return []
+    return [{"type": t, "n": int(m[t]), "tone": TONE[t], "text": BADGE[t] % int(m[t])}
+            for t in ORDER if int(m.get(t) or 0) > 0]
+
+
+def alert_lines(m, links=3):
+    """Alert text: one line per rug type, then up to `links` of the earlier coins as DexScreener links."""
+    if not any_rug(m):
+        return []
+    out = [ALERT[t] % int(m[t]) for t in ORDER if int(m.get(t) or 0) > 0]
+    for c in (m.get("coins") or [])[:links]:
+        out.append("  %s (%s) https://dexscreener.com/solana/%s" % (c.get("symbol") or "?", c.get("type"), c.get("mint")))
+    return out
 
 
 def call_marks(creators, ledger=None):
