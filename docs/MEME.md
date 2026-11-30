@@ -551,6 +551,39 @@ While building the desk's memecoin play-money accounts (PR #27), a development d
 shared and not acted on. The desk now hides the D1 cards' numbers until `research/downside/out/forward.lock` exists.
 No number in section 17 changes, and the forward window is still read once, as section 17 says.
 
+### 17.4 Result, 2026-11-30: both vetoes fail (no change to section 17)
+
+The forward window (2026-11-23 03:21:52 to 2026-11-30 03:21:52 UTC, from the author time of the section 17 commit
+`92be491`) was read once, on 2026-11-30 at 14:54 UTC, with `research/downside/d1.py forward` at `27a78c1`. It ran in a
+separate checkout (`C:\Trading\research\downside\repo`), on a share-safe copy of the desk's `shadows.jsonl` (9,502 lines,
+sha256 `0340c4ae06cbedacd90b612a4532dc7accd545a34591d9d3fb04f26c97031e8a`).
+- Lock: `forward.lock`, "forward window read 2026-11-30 14:54 UTC".
+- `forward.json` sha256: `86f3e331a5b3629e79b4add1849c1851cc953dbebd55cdecb64600ade7e880e6`.
+- Before the read, `docs/CHANGES.md` had no P0, screen or section 2/3 entry inside the window.
+- The longest desk restart gap in the window was 63 s (2026-11-26 03:34:38 to 03:35:41 UTC).
+
+17.1's duplicate rule removed **1** close, the one it names. There were **2,438** signals on 1,164 coins in the window,
+and **0** unresolved.
+
+| | V1 | V2 |
+|---|---|---|
+| Skip share | 53.5 % (1,305) | 24.8 % (604) |
+| Kept mean vs skipped mean | -8.27 vs -11.45 | -10.56 vs -8.21 |
+| Mean with the veto vs a random veto | -3.85 vs -4.24 | -7.94 vs -7.52 |
+| **Per-signal gain vs random (95 % whole-coin range)** | **+0.38 [-0.08, +0.76]** | **-0.42 [-0.75, -0.06]** |
+| Slice gains, 4 time slices | +0.83, +0.01, +0.57, -0.54 (3 of 4 positive) | -0.39, -0.46, -0.56, -0.03 (0 of 4) |
+| Severe rate: veto vs random (no veto) | 20.4 % vs 23.6 % (56.0 %) | 44.9 % vs 42.9 % (56.0 %) |
+| Floor: 300 signals, 100 coins | met | met |
+| Gain's lower bound above 0 | no | no |
+| Positive in 3 of 4 slices | yes | no |
+| Severe rate below random | yes | no |
+| **Verdict** | **fail** | **fail** |
+
+**Both vetoes fail. V1's gain range [-0.08, +0.76] crosses 0, and V2 does worse than a random veto.** Neither veto is
+adopted, and no number or rule in section 17 changes. A new veto would need its own pre-registration and a new forward
+window; nothing from this window's numbers may be used to choose its rules or numbers. The desk's D1 cards may show
+these numbers now that `forward.lock` exists (17.2).
+
 ## 18. L1: a continuously learning model on P0's entries (pre-registered 2026-11-23, before any code and before any of its data)
 
 **Why.** Sections 16 and 17 test fixed rules on P0's entries. L1 tests whether a small model that keeps learning from P0's own closed
