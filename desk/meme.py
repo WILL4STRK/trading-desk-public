@@ -32,6 +32,7 @@ from . import memigrate as M
 from . import memoon as MN
 from . import memoonpilot as MP
 from . import memereentry as MR
+from . import memerug as RG
 from . import memequick as QK
 from . import notify
 from . import settings as S
@@ -316,12 +317,18 @@ def _liq(p):
     return float(v) if v is not None else None
 
 
-def screen(chain, addr, fetch=get, pool=None):
+def screen(chain, addr, fetch=get, pool=None, seen=None):
     """(verdict, reasons, slim report, strict verdict, strict reasons) from RugCheck's full report (solana) or GoPlus
-    (EVM). A failed read is 'unknown' for both. The strict check is research S1 to S3 (docs/MEME.md section 6)."""
+    (EVM). A failed read is 'unknown' for both. The strict check is research S1 to S3 (docs/MEME.md section 6).
+    seen(report): an optional reader of the full RugCheck report (the rug memory); it never changes the result."""
     try:
         if chain == "solana":
             rep = fetch("https://api.rugcheck.xyz/v1/tokens/%s/report" % urllib.parse.quote(addr))
+            if seen:
+                try:
+                    seen(rep)
+                except Exception as err:
+                    log.warning("rug memory: %s", err)
             slim = rep and {k: rep.get(k) for k in ("score_normalised", "lpLockedPct", "creator")} | {
                 "risks": [{"name": r.get("name"), "level": r.get("level")} for r in rep.get("risks") or []]}
         else:
@@ -581,7 +588,8 @@ def _trade_alerts(st, accts, before, tracked, screens):
             out.append({"kind": "sell", "account": bn, "symbol": c.get("symbol"), "chain": c["chain"],
                         "token": c["key"].split(":", 1)[1], "pool": t.get("pool"), "why": c.get("why"),
                         "entry_px": c["px"], "exit_px": c.get("exit_px"), "held_min": (c["exit_ts"] - c["ts"]) / 60,
-                        "pnl": c["pnl"], "ret_pct": c["ret_pct"], "balance": round(equity(st, ba, tracked), 2)})
+                        "pnl": c["pnl"], "ret_pct": c["ret_pct"], "balance": round(equity(st, ba, tracked), 2),
+                        "creator_rugs": RG.mark(c["key"])})
         for p in ba["positions"]:
             if (p["key"], p["ts"]) in held:
                 continue
@@ -598,7 +606,7 @@ def _trade_alerts(st, accts, before, tracked, screens):
                         "rule": pol, "px": p["px"], "fill": p.get("fill"), "size": p["cost"], "stop": stop,
                         "target": target, "liq": p.get("liq"), "v1h": f.get("v1h"), "age_h": f.get("age_h"),
                         "r1h": f.get("r1h"), "screen": sc.get("verdict"), "strict": sc.get("strict"),
-                        "warning": (sc.get("why") or [None])[0]})
+                        "warning": (sc.get("why") or [None])[0], "creator_rugs": RG.mark(p["key"])})
     return out
 
 
@@ -662,6 +670,10 @@ def _run(now, fetch, demo=False):
                                           "features": R.features_from_pair(p, now * 1000),
                                           "liq": t["liq"], "fdv": p.get("fdv"), "px": t["px"]})
             out["new"] += 1
+    try:                                          # rug memory (desk/memerug.py): display and study data only
+        RG.observe(tracked, snap, now)
+    except Exception as err:
+        log.warning("rug memory: %s", err)
     gt_budget = [GT_PER_RUN]
     pilot_pairs = []
     pilot_root = folder()
@@ -739,7 +751,8 @@ def _run(now, fetch, demo=False):
     todo = sorted((k for k, t in tracked.items() if t.get("pool") and now - (screens.get(k) or {}).get("ts", 0) > SCREEN_TTL),
                   key=lambda k: -tracked[k]["first_seen"])[:SCREENS_PER_RUN]
     for k in todo:
-        v, why, rep, sv, swhy = screen(tracked[k]["chain"], tracked[k]["addr"], fetch, tracked[k].get("pool"))
+        v, why, rep, sv, swhy = screen(tracked[k]["chain"], tracked[k]["addr"], fetch, tracked[k].get("pool"),
+                                       seen=lambda r, k=k: RG.note_rugcheck(k, r, now, tracked[k].get("symbol")))
         screens[k] = {"ts": now, "at": _iso(now), "verdict": v, "why": why, "report": rep, "strict": sv, "strict_why": swhy}
     write_json(folder() / "screens.json", screens)
 
@@ -760,7 +773,7 @@ def _run(now, fetch, demo=False):
                         "ts": now, "at": _iso(now), "px": t["px"], "peak": t["px"], "screen": pe["screen"],
                         "strict": pe["strict"], "checked": now, "news": False, "veto": pe["veto"], "f": pe["f"],
                         "decided": pe["decided"],
-                        **({"pilot": pe["pilot"]} if "pilot" in pe else {})})
+                        **({"pilot": pe["pilot"]} if "pilot" in pe else {}), **RG.shadow_field(pe["key"])})
         out["shadows_opened"] += 1
         if not bname:
             continue
@@ -922,7 +935,7 @@ def _run(now, fetch, demo=False):
                             "strict": sc.get("strict", "unknown"), "news": p["_news"],
                             "veto": R.vetoes(f, now - (t.get("last_promo") or -1e12) < 86400),
                             "f": {x: (round(y, 3) if isinstance(y, float) else y) for x, y in f.items()},
-                            **({"dex": p.get("dexId")} if name in QK.POLICIES else {})})
+                            **({"dex": p.get("dexId")} if name in QK.POLICIES else {}), **RG.shadow_field(k)})
             out["shadows_opened"] += 1
         veto = R.vetoes(f, now - (t.get("last_promo") or -1e12) < 86400)
         plan = [("main", acct, LEARN if pol in ("learn", "careful") else (pol,), "evidence" if pol == "careful" else "screen")] + [(n, books[n], rules, how)

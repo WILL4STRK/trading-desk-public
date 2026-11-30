@@ -191,6 +191,18 @@ def meme_links(chain, token, pool):
     return dex, actions[:3]
 
 
+def rugger_lines(m):
+    """The rug memory's mark (desk/memerug.py mark()): "Creator rugged N coin(s) before" and up to 3 of those coins as
+    DexScreener links. Display only. Nothing when the creator has no rug or is unknown."""
+    if not isinstance(m, dict) or not m.get("n"):
+        return []
+    q = lambda a: urllib.parse.quote(str(a), safe="")
+    out = ["WARNING: %s" % m.get("text")]
+    for c in (m.get("coins") or [])[:3]:
+        out.append("  %s https://dexscreener.com/solana/%s" % (c.get("symbol") or "?", q(c.get("mint"))))
+    return out
+
+
 def meme_message(ev):
     """The ntfy JSON body for one practice-account buy or sell (ev from desk/meme.py's _trade_alerts)."""
     sym = ev.get("symbol") or "?"
@@ -220,6 +232,7 @@ def meme_message(ev):
                  "Account value after: $%.2f" % ev["balance"]]
         title = "[PAPER MEME] SELL %s · %s · %s" % (sym, MEME_EXITS.get(ev.get("why"), ev.get("why")), _pct(ev["ret_pct"]))
         tags = ["chart_with_downwards_trend" if ev["pnl"] < 0 else "chart_with_upwards_trend"]
+    lines += rugger_lines(ev.get("creator_rugs"))
     lines.append(MEME_LAST_LINE)
     click, actions = meme_links(ev["chain"], ev.get("token"), ev.get("pool"))
     return {"title": title, "message": "\n".join(lines), "click": click, "actions": actions, "tags": tags, "priority": 3}

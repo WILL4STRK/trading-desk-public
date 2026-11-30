@@ -571,8 +571,10 @@ def start_fast(home, h, roles, eng, log):
             return "sent"
         except Exception as e:
             return "error: %s" % C.mask(e)
+    from research.copy import creators as CR
+    rugs = CR.call_marks(CR.Creators(fh), CR.LEDGER)   # the desk's rug ledger, read only (display and study field)
     fast = F.FastPath(home, roles, fh.rpc, post, dex_prices, cached_sol_usd, F.symbol_lookup(fh.url, {}),
-                      lambda sig: sig in eng.state["seen"], log)
+                      lambda sig: sig in eng.state["seen"], log, rugs=rugs)
     stop = threading.Event()
     threading.Thread(target=fast.worker, args=(stop,), daemon=True).start()
     st = F.FastStream(fh.wss, fast, log)

@@ -13,6 +13,7 @@ import threading
 import time
 
 from . import meme
+from . import memerug as RG
 from . import settings as S
 
 SOL_MINT = "So11111111111111111111111111111111111111112"
@@ -118,6 +119,17 @@ def _age_h(t, now):
         return None
 
 
+def rugger(key):
+    """The rug memory's red mark for one coin (desk/memerug.py), with checked links to the creator's earlier rugged
+    coins, or None. Display only."""
+    m = RG.mark(key)
+    if not m:
+        return None
+    return {"n": m["n"], "text": m["text"],
+            "coins": [{"symbol": c["symbol"], "mint": c["mint"], "links": links(c["mint"], c["mint"])}
+                      for c in m["coins"] if valid_mint(c.get("mint"))]}
+
+
 def view(now=None):
     """What /api/meme/terminal shows. Reads files only: no network, no writes."""
     now = time.time() if now is None else now
@@ -147,7 +159,7 @@ def view(now=None):
                       "failed": failed_checks(sc), "cant_sell": block,
                       "swap": "invalid_mint" if not ok_mint else "blocked" if block and not allow else "confirm",
                       "last_strong_ts": t.get("last_strong_ts"), "seen": t.get("seen"),
-                      "record": _record(k, shadows, books), "links": links(mint, pool)})
+                      "record": _record(k, shadows, books), "links": links(mint, pool), "rugger": rugger(k)})
     coins.sort(key=lambda c: -(c["seen"] or 0))
     ticker.sort(key=lambda x: -(x["last_strong_ts"] or 0))
     return {"coins": coins, "ticker": ticker[:TICKER_MAX], "manual": manual_log()[::-1][:200],

@@ -161,15 +161,21 @@ def _num(x):
     return ("%%.%df" % min(20, max(4, i - 1 + 3))) % x
 
 
-def push_text(tag, side, symbol, mint, own_sol_px, sol_usd, sol, since_buy=None):
-    """(title, message) of a call. Everything in it comes from the wallet's own swap, the tag and memory."""
+def push_text(tag, side, symbol, mint, own_sol_px, sol_usd, sol, since_buy=None, rug=None):
+    """(title, message) of a call. Everything in it comes from the wallet's own swap, the tag and memory. rug: the rug
+    memory's mark for the mint's creator (research/copy/creators.py), from local files only; display, never scoring."""
     px = ("$" + _num(own_sol_px * sol_usd)) if sol_usd else (_num(own_sol_px) + " SOL")
     title = "[COPY] %s %s %s at %s · %.2f SOL" % (tag, side.upper(), symbol, px, sol)
     if since_buy is not None:
         title += " · since buy: %+.1f%%" % since_buy
     links = ["https://dexscreener.com/solana/%s" % mint, "https://solscan.io/token/%s" % mint,
              "https://rugcheck.xyz/tokens/%s" % mint]
-    return title, "%s\n%s\n%s" % (title, "\n".join(links), C.ALERT_DISCLAIMER)
+    warn = ""
+    if rug and rug.get("n"):
+        n = int(rug["n"])
+        warn = "WARNING: Creator rugged %d coin%s before\n" % (n, "" if n == 1 else "s") + "".join(
+            "  %s https://dexscreener.com/solana/%s\n" % (c.get("symbol") or "?", c["mint"]) for c in (rug.get("coins") or [])[:3])
+    return title, "%s\n%s%s\n%s" % (title, warn, "\n".join(links), C.ALERT_DISCLAIMER)
 
 
 # ---- the fast path ---------------------------------------------------------------------------------------------------------
@@ -179,11 +185,12 @@ class FastPath:
     rpc(method, params), post(title, message) -> status, prices(mints) (follow.dex_prices), sol_usd() (cached SOL/USD),
     symbol(mint), landed(sig) -> True once the confirmed pipeline has parsed it, clock()."""
 
-    def __init__(self, home, roles, rpc, post, prices, sol_usd, symbol, landed, log, clock=time.time):
+    def __init__(self, home, roles, rpc, post, prices, sol_usd, symbol, landed, log, clock=time.time, rugs=None):
         self.home = Path(home)
         self.calls_path, self.drops_path = self.home / CALLS, self.home / DROPS
         self.rpc, self.post, self.prices, self.sol_usd, self.symbol = rpc, post, prices, sol_usd, symbol
         self.landed, self.log, self.clock = landed, log, clock
+        self.rugs = rugs                                # rugs(mint, cache_only) -> mark or None (creators.call_marks)
         self.who = {}                                   # wallet -> [role] of the alert arms
         for w, rs in roles.items():
             rs = [r for r in rs if r["arm"] in ALERT_ARMS]
@@ -243,7 +250,13 @@ class FastPath:
         since = round((own / buy["own_px_sol"] - 1) * 100, 2) if buy and buy.get("own_px_sol") else None
         sym = self.symbol(mint) or mint[:6]
         sol_usd = self.sol_usd()
-        title, msg = push_text(tag, s["side"], sym, mint, own, sol_usd, s["sol"], since)
+        rug = None
+        if self.rugs:
+            try:
+                rug = self.rugs(mint, True)             # two local files, no network: the push is not held up
+            except Exception as e:
+                self.log("fast rugs %s: %s" % (mint[:6], C.mask(e)))
+        title, msg = push_text(tag, s["side"], sym, mint, own, sol_usd, s["sol"], since, rug)
         now = self.clock()
         self.sent = [t for t in self.sent if now - t < 3600]
         if len(self.sent) >= C.ALERT_CAP:
@@ -258,12 +271,18 @@ class FastPath:
             q = (self.prices([mint]) or {}).get(mint) or {}
         except Exception as e:
             self.log("fast price %s: %s" % (mint[:6], C.mask(e)))
+        if rug is None and self.rugs:
+            try:                                        # after the push: the creator may need a lookup (study field only)
+                rug = self.rugs(mint, False)
+            except Exception as e:
+                self.log("fast rugs %s: %s" % (mint[:6], C.mask(e)))
         row = {"id": cid, "tag": tag, "arm": role["arm"], "wallet": wallet, "sig": sig, "mint": mint,
                "symbol": q.get("symbol") or sym, "side": s["side"], "sol": round(s["sol"], 9), "tokens": s["tokens"],
                "own_px_sol": own, "own_px_usd": own * sol_usd if sol_usd else None, "sol_usd": sol_usd,
                "px_push": q.get("px"), "t_px": q.get("t"), "pool": q.get("pool"),
                "t_chain": s.get("ts"), "t_seen": t_seen, "t_push": t_push, "src": s["src"], "push": status,
-               "title": title, "buy_id": buy["id"] if buy else None, "since_buy_pct": since}
+               "title": title, "buy_id": buy["id"] if buy else None, "since_buy_pct": since,
+               "creator_rugs": rug["n"] if rug else None}
         append_atomic(self.calls_path, row)
         self.ids.add(cid)
         if s["side"] == "buy":

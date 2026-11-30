@@ -32,6 +32,16 @@ class DeskCase(unittest.TestCase):
         ms = mock.patch.object(Scheduler, "_meme", lambda self: None)
         ms.start()
         self.addCleanup(ms.stop)
+        # the rug memory (desk/memerug.py): no creator lookup (no Helius) unless a test sets one, and nothing kept between tests
+        from desk import memerug
+        memerug.reset_memory()
+        rl = mock.patch.dict(memerug._worker, {"creators": False, "thread": None})
+        rl.start()
+        self.addCleanup(rl.stop)
+        rt = mock.patch.object(memerug, "THREAD", False)
+        rt.start()
+        self.addCleanup(rt.stop)
+        self.addCleanup(memerug.reset_memory)
         # registered last, so it runs first: wait for model threads while the temp DESK_DATA and fakes are in place
         self.addCleanup(_join_desk_threads)
 
