@@ -582,7 +582,7 @@ def cached_sol_usd(refresh=False):
 
 def start_fast(home, h, roles, eng, log):
     from research.copy import fastpath as F
-    fh = C.Helius(C.load_key(), rps=2)                 # its own pacer: 8 + 2 stays within 10 RPC calls/s
+    fh = C.Helius(C.load_key(), rps=1)                 # its own pacer: 8 + 1 stays under 10 RPC calls/s
 
     def post(title, message):
         a = eng.alerter
@@ -598,8 +598,9 @@ def start_fast(home, h, roles, eng, log):
             return "error: %s" % C.mask(e)
     from research.copy import creators as CR
     rugs = CR.call_marks(CR.Creators(fh), CR.LEDGER)   # the desk's rug ledger, read only (display and study field)
-    fast = F.FastPath(home, roles, fh.rpc, post, dex_prices, cached_sol_usd, F.symbol_lookup(fh.url, {}),
-                      lambda sig: sig in eng.state["seen"], log, rugs=rugs)
+    busy = lambda: any(time.time() - t < F.BUSY_S for t in list(h.r429) + list(fh.r429))
+    fast = F.FastPath(home, roles, fh.rpc, post, dex_prices, cached_sol_usd, F.symbol_lookup(fh.url, {}, pace=fh.pace.wait),
+                      lambda sig: sig in eng.state["seen"], log, rugs=rugs, busy=busy)
     stop = threading.Event()
     threading.Thread(target=fast.worker, args=(stop,), daemon=True).start()
     st = F.FastStream(fh.wss, fast, log)
@@ -609,6 +610,44 @@ def start_fast(home, h, roles, eng, log):
 
 
 RECENT_429_S = 600
+CALL_LOG_S = 3600              # after each start, every Helius call is logged for this long (helius-calls.jsonl)
+
+
+def tx_type(tx):
+    """What a getTransaction answer was, for the call log: not_found, failed, swap, token_change (token balances moved but
+    no swap was parsed) or no_token_change."""
+    if not tx:
+        return "not_found"
+    meta = tx.get("meta") or {}
+    if meta.get("err") is not None:
+        return "failed"
+    try:
+        if C.parse_swaps(tx):
+            return "swap"
+    except Exception:
+        pass
+    key = lambda b: (b.get("accountIndex"), b.get("mint"), (b.get("uiTokenAmount") or {}).get("amount"))
+    pre = sorted(map(key, meta.get("preTokenBalances") or []), key=str)
+    post = sorted(map(key, meta.get("postTokenBalances") or []), key=str)
+    return "token_change" if pre != post else "no_token_change"
+
+
+def call_logger(path, who, until, clock=time.time):
+    """on_call hook for C.Helius: one line per call until `until` (method, status, and for getTransaction the type).
+    A log only: it never changes a call, a detection or a fill."""
+    lock = threading.Lock()
+
+    def on_call(method, params, result, status):
+        now = clock()
+        if now > until:
+            return
+        row = {"t": round(now, 3), "who": who, "method": method, "status": status}
+        if method == "getTransaction" and status == "ok":
+            row["type"] = tx_type(result)
+        line = json.dumps(row) + "\n"
+        with lock, open(path, "a", encoding="utf-8") as f:
+            f.write(line)
+    return on_call
 
 
 def recent_429(*hs, now=None):
@@ -631,6 +670,8 @@ def run(home=C.HOME, fast_alerts=False):
         raise SystemExit("no frozen list to follow")
     key = C.load_key()
     h = C.Helius(key, rps=8)
+    calls_log = Path(home) / "helius-calls.jsonl"
+    h.on_call = call_logger(calls_log, "follower", time.time() + CALL_LOG_S)
     eng = Engine(home, roles, dex_prices, make_check(h), alerter=Alerter)
     for k, fz in frozen.items():
         old = eng.state.setdefault("frozen", {}).get(k)
@@ -641,7 +682,16 @@ def run(home=C.HOME, fast_alerts=False):
     q = queue.Queue()
     st = Stream(h.wss, roles, q, log)
     st.start()
-    fast = start_fast(home, h, roles, eng, log) if fast_alerts else None
+    fast, guard, guard_at = None, None, 0.0
+    if fast_alerts:
+        from research.copy import fastpath as FPm
+        held = FPm.paused_since(home)
+        if held:
+            log("fast path stays off: paused %s (%s); delete %s to re-arm" % (held.get("at"), held.get("why"), FPm.PAUSED))
+        else:
+            fast = start_fast(home, h, roles, eng, log)
+            fast[3].on_call = call_logger(calls_log, "fast", time.time() + CALL_LOG_S)
+            guard = FPm.Guard(Path(home) / "events.jsonl", time.time())
     try:
         while True:
             try:
@@ -657,6 +707,15 @@ def run(home=C.HOME, fast_alerts=False):
             eng.tick()
             eng.state["credits"] = h.credits
             eng.state["helius_429"] = recent_429(h, fast[3] if fast else None)
+            if guard and time.time() - guard_at >= 60:      # the paper follower first: a breach turns the fast path off
+                guard_at = time.time()
+                guard.feed()
+                why = guard.check(list(h.r429) + list(fast[3].r429))
+                if why:
+                    fast[0].pause(why)
+                    fast[1].stop.set()
+                    fast[2].set()
+                    guard = None
             eng.save()
     finally:
         st.stop.set()

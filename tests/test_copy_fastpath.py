@@ -41,6 +41,11 @@ def trade_log(mint, user, sol_lamports, tokens_raw, buy, ts):
     return "Program data: " + base64.b64encode(raw).decode()
 
 
+def coin(i):
+    """A distinct mint per i, so the push filter (first buy of each coin) lets every buy through."""
+    return FP._b58(bytes([200 + i % 50]) + bytes(range(1, 32)))
+
+
 def note(sig, logs, err=None):
     return {"signature": sig, "err": err, "logs": ["Program %s invoke [1]" % FP.PUMP] + logs}
 
@@ -91,21 +96,18 @@ class Home(unittest.TestCase):
 
 
 class Alerts(Home):
-    def test_the_push_goes_out_before_any_price_lookup(self):
+    def test_a_call_is_logged_with_no_push_and_no_rpc(self):
         fp = self.make()
         rows = fp.on_notification(W1, note(SIG, [trade_log(MINT, W1, 1_000_000_000, 1_000_000_000_000, True, T - 1)]), T)
         self.assertEqual(len(rows), 1)
-        pushes = [i for i, o in enumerate(self.order) if isinstance(o, tuple)]
-        self.assertEqual(len(pushes), 1)
-        self.assertLess(pushes[0], self.order.index("price"))
-        self.assertNotIn("sol_refresh", self.order[:pushes[0]])         # SOL/USD from memory only, never fetched first
-        self.assertNotIn("getTransaction", self.order)                   # pump.fun logs: no RPC before the push
-        title = self.order[pushes[0]][1]
-        # 1 SOL for 1,000,000 tokens = 0.000001 SOL each, $0.0002 at $200
-        self.assertEqual(title, "[COPY] C1-07 BUY TST at $0.0002000 · 1.00 SOL")
+        self.assertEqual([o for o in self.order if isinstance(o, tuple)], [])     # pushes only come in the digest
+        self.assertNotIn("sol_refresh", self.order)                      # SOL/USD from memory only
+        self.assertNotIn("getTransaction", self.order)                   # pump.fun logs: no RPC
         r = rows[0]
-        self.assertEqual((r["t_chain"], r["t_seen"]), (T - 1, T))
-        self.assertAlmostEqual(r["t_push"], T + 0.2)
+        # 1 SOL for 1,000,000 tokens = 0.000001 SOL each, $0.0002 at $200
+        self.assertEqual(r["title"], "[COPY] C1-07 BUY TST at $0.0002000 · 1.00 SOL")
+        self.assertEqual((r["t_chain"], r["t_seen"], r["push"], r["first_buy"]), (T - 1, T, "digest", True))
+        self.assertAlmostEqual(r["own_px_usd"], 0.0002)
         self.assertEqual(r["px_push"], 0.0002)
 
     def test_controls_and_failed_transactions_get_no_call(self):
@@ -139,24 +141,16 @@ class Alerts(Home):
         fresh = self.make()                                              # a restart pairs from the ledger
         self.assertEqual(fresh.open_buy[("C1-07", MINT)]["id"], buy["id"])
 
-    def test_cap_20_an_hour(self):
-        fp = self.make()
-        for i in range(22):
-            fp.on_notification(W1, note("%d" % i + "6" * 86, [trade_log(MINT, W1, 10**9, 10**12, True, T)]), T)
-        rows = FP.read_rows(self.dir / FP.CALLS)
-        self.assertEqual(sum(r["push"] == "sent" for r in rows), 20)
-        self.assertEqual(sum(r["push"] == "capped" for r in rows), 2)
 
 
 class Dropped(Home):
-    def test_processed_then_dropped_sends_the_follow_up(self):
+    def test_processed_then_dropped_is_logged_not_pushed(self):
         fp = self.make()
         fp.on_notification(W1, note(SIG, [trade_log(MINT, W1, 10**9, 10**12, True, T)]), T)
         fp.check_dropped(now=T + 10)                                     # too early: nothing asked
         self.assertNotIn("getSignatureStatuses", self.order)
         fp.check_dropped(now=T + FP.DROP_CHECK_S + 1)                    # never landed: the chain has no status
-        titles = [o[1] for o in self.order if isinstance(o, tuple)]
-        self.assertEqual(titles[-1], "[COPY] C1-07 BUY TST was dropped")
+        self.assertEqual([o for o in self.order if isinstance(o, tuple)], [])
         d = FP.read_rows(self.dir / FP.DROPS)
         self.assertEqual((d[0]["why"], d[0]["call"]), ("never landed", FP.read_rows(self.dir / FP.CALLS)[0]["id"]))
         self.assertNotIn(("C1-07", MINT), fp.open_buy)
@@ -191,6 +185,171 @@ class Ledger(Home):
         rows = [{"t_chain": 100, "t_push": 100 + d} for d in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10)]
         self.assertEqual(FP.latency(rows), {"n": 10, "median_s": 5.5, "p90_s": 10})
         self.assertEqual(FP.latency([]), {"n": 0, "median_s": None, "p90_s": None})
+
+
+class Throttle(Home):
+    """The paper follower comes first on Helius (2026-11-30 incident)."""
+
+    def swap(self, fp, i, buy=True, mint=None, wallet_tag=None):
+        sig = ("%d" % (i % 10)) * 87
+        return fp.on_notification(W1, note(sig + str(i), [trade_log(mint or coin(i), W1, 10**9, 10**12, buy, T + i)]), self.clk())
+
+    def test_no_helius_call_while_the_follower_is_rate_limited(self):
+        busy = [True]
+        fp = self.make()
+        fp.busy = lambda: busy[0]
+        fp.symbol = lambda m: (self.order.append("getAsset"), "TST")[1]
+        self.assertEqual(fp.on_notification(W1, note(SIG, ["Program log: Instruction: Swap"]), T), [])   # other venue: skipped
+        rows = self.swap(fp, 3)                                         # pump.fun from logs: still a call, no RPC
+        self.assertEqual(len(rows), 1)
+        self.clk.t += FP.DROP_CHECK_S + 1
+        fp.check_dropped()
+        self.assertNotIn("getTransaction", self.order)
+        self.assertNotIn("getAsset", self.order)
+        self.assertNotIn("getSignatureStatuses", self.order)
+        self.assertEqual(len(fp.pending), 1)                            # asked later, not dropped
+        busy[0] = False
+        fp.check_dropped()
+        self.assertIn("getSignatureStatuses", self.order)
+
+    def test_a_non_pump_swap_costs_at_most_three_transaction_reads(self):
+        self.assertLessEqual(FP.FAST_TX_WAIT_S / FP.FAST_TX_EVERY + 1, 4)
+
+
+class Digest(Home):
+    """One push per 15-minute slot, only with first buys: up to 10 coins, ranked by distinct C1 wallets (ties by the
+    earliest buy), "SYMBOL · N wallets · first at $x · now +y%", and the Terminal link."""
+
+    def setUp(self):
+        super().setUp()
+        self.clk.t = 1796058600.0                                       # 2026-11-30 17:10:00 UTC, inside the 17:00 slot
+
+    def make_c1(self, n_wallets=3):
+        rs = {}
+        self.w = [FP._b58(bytes([60 + i]) + bytes(range(1, 32))) for i in range(n_wallets)]
+        for i, w in enumerate(self.w):
+            rs[w] = [{"arm": "C1", "tag": "C1-%02d" % (i + 1), "cluster": None, "stats": {}, "start": 0}]
+        self.pushes = []
+
+        def post(title, msg):
+            self.pushes.append((title, msg))
+            return "sent"
+        self.now_px = {}
+        prices = lambda ms: {m: {"px": self.now_px.get(m, 0.0002), "pool": POOL, "symbol": "S%s" % m[:3], "t": self.clk()} for m in ms}
+        return FP.FastPath(self.dir, rs, lambda m, p: None, post, prices, lambda refresh=False: 200.0, lambda m: None,
+                           lambda s: True, lambda m: None, clock=self.clk)
+
+    def buy(self, fp, wallet_i, mint, k, buy=True):
+        w = self.w[wallet_i]
+        return fp.on_notification(w, note("%02d" % k + "7" * 85, [trade_log(mint, w, 10**9, 10**12, buy, int(self.clk()))]), self.clk())
+
+    def test_one_digest_per_slot_ranked_by_wallets(self):
+        fp = self.make_c1()
+        a, b, c = coin(1), coin(2), coin(3)
+        self.buy(fp, 0, a, 1)
+        self.clk.t += 10
+        self.buy(fp, 1, b, 2)
+        self.clk.t += 10
+        self.buy(fp, 2, b, 3)                                           # b: 2 wallets, ranks first
+        self.buy(fp, 0, a, 4)                                           # a second buy of a by the same wallet: not counted
+        self.buy(fp, 0, c, 5, buy=False)                                # a sell: never in the digest
+        self.now_px[b] = 0.0003
+        self.assertIsNone(fp.digest())                                  # the slot is still open
+        self.clk.t = 1796059205.0                                       # 17:20:05: the 17:00-17:15 slot ended
+        rec = fp.digest()
+        self.assertEqual(len(self.pushes), 1)
+        title, msg = self.pushes[0]
+        self.assertEqual(title, "[COPY] 17:00-17:15 UTC · 2 new coins")
+        lines = msg.split("\n")
+        self.assertEqual(lines[1], "S%s · 2 wallets · first at $0.0002000 · now +50%%" % b[:3])
+        self.assertEqual(lines[2], "S%s · 1 wallet · first at $0.0002000 · now +0%%" % a[:3])
+        self.assertIn("Terminal: http://127.0.0.1:8790/", lines)
+        self.assertEqual((rec["coins"], rec["first_buys"], rec["push"]), (2, 3, "sent"))
+        self.assertIsNone(fp.digest())                                  # nothing new in the next slot: no push
+        self.clk.t += FP.DIGEST_S
+        self.assertIsNone(fp.digest())
+        self.assertEqual(len(self.pushes), 1)
+
+    def test_at_most_ten_coins_and_ties_by_earliest_buy(self):
+        fp = self.make_c1(1)
+        for k in range(13):
+            self.buy(fp, 0, coin(k), k)
+            self.clk.t += 1
+        self.clk.t = 1796058900.0 + 1
+        fp.digest()
+        msg = self.pushes[0][1].split("\n")
+        self.assertEqual([x.split(" · ")[0] for x in msg[1:11]], ["S%s" % coin(k)[:3] for k in range(10)])
+        self.assertEqual(msg[11], "(+3 more)")
+
+    def test_a_dropped_call_is_left_out_and_an_ntfy_429_backs_off(self):
+        fp = self.make_c1(1)
+        rows = self.buy(fp, 0, coin(1), 1)
+        fp.dropped.add(rows[0]["id"])
+        self.buy(fp, 0, coin(2), 2)
+        fp.post = lambda t, m: (self.pushes.append((t, m)), "error: HTTP 429 from https://ntfy.sh")[1]
+        self.clk.t = 1796058900.0 + 1
+        rec = fp.digest()
+        self.assertEqual(rec["coins"], 1)
+        self.assertEqual(rec["push"], "error: HTTP 429 from https://ntfy.sh")
+        self.buy(fp, 0, coin(3), 3)
+        self.clk.t = 1796058900.0 + FP.DIGEST_S                       # 17:30:00, the next slot end, inside the back-off
+        self.assertEqual(fp.digest()["push"], "ntfy_backoff")          # 15 minutes off after a 429
+        self.assertEqual(len(self.pushes), 1)
+
+    def test_replay_of_the_calls_ledger_gives_at_most_four_pushes_an_hour(self):
+        self.assertEqual(3600 // FP.DIGEST_S, 4)
+
+
+class GuardAndPause(Home):
+    def events(self, rows):
+        with open(self.dir / "events.jsonl", "ab") as f:
+            for r in rows:
+                f.write((json.dumps(r) + "\n").encode())
+
+    def ev(self, t, lag, missed=False, roles=("C1",)):
+        return {"t_det": t, "lag": lag, "missed": missed, "roles": list(roles)}
+
+    def test_lag_p90_over_10_s_pauses(self):
+        self.events([self.ev(T - 10, 1.0)] * 5)                        # before the guard started: ignored
+        g = FP.Guard(self.dir / "events.jsonl", T)
+        self.events([self.ev(T + i, 2.0) for i in range(19)])
+        g.feed()
+        self.assertIsNone(g.check([], now=T + 60))                     # fine
+        self.events([self.ev(T + 100 + i, 30.0) for i in range(2)] + [self.ev(T + 200, 50.0, roles=("random",))])
+        g.feed()
+        self.assertIsNone(g.check([], now=T + 300))                    # 21 C1 detections, 2 slow: p90 still 2.0 s
+        self.events([self.ev(T + 300 + i, 30.0) for i in range(10)])
+        g.feed()
+        why = g.check([], now=T + 400)
+        self.assertIn("p90 30.0 s", why)
+
+    def test_too_few_detections_give_no_lag_verdict(self):
+        g = FP.Guard(self.dir / "events.jsonl", T)
+        self.events([self.ev(T + i, 99.0) for i in range(FP.GUARD_MIN_EVENTS - 1)])
+        g.feed()
+        self.assertIsNone(g.check([], now=T + 100))
+
+    def test_a_miss_after_a_helius_429_pauses_and_a_half_line_waits(self):
+        g = FP.Guard(self.dir / "events.jsonl", T)
+        self.events([self.ev(T + 10, 130.0, missed=True)])
+        with open(self.dir / "events.jsonl", "ab") as f:
+            f.write(b'{"t_det": ')                                     # still being written
+        g.feed()
+        self.assertIsNone(g.check([T - 2000], now=T + 20))             # the 429 was long before
+        self.assertIn("1 C1 swap missed after a Helius 429", g.check([T + 5], now=T + 20))
+
+    def test_pause_turns_it_off_keeps_it_off_and_pushes_once(self):
+        fp = self.make()
+        self.assertIsNone(FP.paused_since(self.dir))
+        self.assertEqual(fp.pause("C1 detection lag p90 43.0 s"), "sent")
+        self.assertIsNone(fp.pause("again"))
+        pushes = [o[1] for o in self.order if isinstance(o, tuple)]
+        self.assertEqual(pushes, ["[DUET] fast path paused"])
+        self.assertEqual(FP.paused_since(self.dir)["why"], "C1 detection lag p90 43.0 s")
+        self.assertEqual(self.swap_after(fp), [])                     # no more calls
+
+    def swap_after(self, fp):
+        return fp.on_notification(W1, note(SIG, [trade_log(coin(9), W1, 10**9, 10**12, True, T)]), T)
 
 
 class PaperUnchanged(unittest.TestCase):

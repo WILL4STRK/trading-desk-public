@@ -264,6 +264,7 @@ class Helius:
         self.cap = cap
         self.post = post
         self.r429 = collections.deque(maxlen=200)    # wall-clock times of rate-limit answers (the desk reads recent ones)
+        self.on_call = None                          # optional on_call(method, params, result, status): a call log only
 
     def _charge(self, method, params, result):
         if method == "getTransactionsForAddress":
@@ -273,6 +274,13 @@ class Helius:
                 return max(10, 10 * -(-n // 100))
             return 10
         return 1
+
+    def _note(self, method, params, result, status):
+        if self.on_call:
+            try:
+                self.on_call(method, params, result, status)
+            except Exception:
+                pass                                 # a log never changes a call
 
     def rpc(self, method, params, tries=4):
         if self.cap is not None and self.credits >= self.cap:
@@ -286,12 +294,14 @@ class Helius:
                 err = e
                 if "HTTP 429" in str(e):
                     self.r429.append(time.time())
+                    self._note(method, params, None, "429")
                 time.sleep(min(30, 2 ** i))
                 continue
             if "error" in r:
                 code = (r["error"] or {}).get("code")
                 if code in (-32429, 429):
                     self.r429.append(time.time())
+                    self._note(method, params, None, "429")
                 err = RuntimeError(mask("%s error %s: %s" % (method, code, (r["error"] or {}).get("message"))))
                 if code in (-32429, 429, -32005, -32603):
                     time.sleep(min(30, 2 ** i))
@@ -299,6 +309,7 @@ class Helius:
                 raise err
             res = r.get("result")
             self.credits += self._charge(method, params, res)
+            self._note(method, params, res, "ok")
             return res
         raise err
 
