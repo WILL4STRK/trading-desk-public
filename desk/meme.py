@@ -999,7 +999,7 @@ def _run(now, fetch, demo=False):
                             "f": {x: (round(y, 3) if isinstance(y, float) else y) for x, y in f.items()},
                             **({"dex": p.get("dexId")} if name in QK.POLICIES else {}),
                             **({"yl": yl} if name in YL.POLICIES else {}),
-                            **({"att": att, "dex": p.get("dexId")} if name in AT.POLICIES else {})}, **RG.shadow_field(k)})
+                            **({"att": att, "dex": p.get("dexId")} if name in AT.POLICIES else {}), **RG.shadow_field(k)})
             out["shadows_opened"] += 1
         veto = R.vetoes(f, now - (t.get("last_promo") or -1e12) < 86400)
         plan = [("main", acct, LEARN if pol in ("learn", "careful") else (pol,), "evidence" if pol == "careful" else "screen")] + [(n, books[n], rules, how)
