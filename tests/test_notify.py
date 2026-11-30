@@ -1,5 +1,6 @@
 """Phone alerts through ntfy (desk/notify.py). No network: urlopen is patched."""
 import json
+import time
 from unittest import mock
 
 from desk import notify
@@ -110,3 +111,25 @@ class ScanNotifies(DeskCase):
         self.addCleanup(j.close)
         with self.assertRaises(DeskError):
             Desk(j, Demo("2026-10-19 10:15")).test_alert()
+
+
+class SharedNtfyBlock(DeskCase):
+    """desk/notify.py honours the shared ntfy block file and starts it on a 429 (the copy follower uses the same file)."""
+
+    def test_a_429_blocks_every_desk_push_for_30_minutes_and_logs_it(self):
+        import email.message
+        import urllib.error
+        from desk import notify
+        st = {"ntfy_server": "https://ntfy.sh", "ntfy_topic": "t"}
+        hdr = email.message.Message()
+        hdr["Retry-After"] = "60"
+        err = urllib.error.HTTPError("https://ntfy.sh", 429, "Too Many Requests", hdr, None)
+        with mock.patch("urllib.request.urlopen", side_effect=err) as u, self.assertLogs("desk.notify", "WARNING") as lg:
+            notify._post_quietly(st, {"title": "a"})
+            notify._post_quietly(st, {"title": "b"})                     # blocked: never sent
+        self.assertEqual(u.call_count, 1)
+        self.assertTrue(any("ntfy blocked until" in m for m in lg.output))
+        until = notify.ntfy_blocked_until()
+        self.assertAlmostEqual(until - time.time(), notify.NTFY_BLOCK_S, delta=5)    # 30 min (Retry-After 60 is shorter)
+        with self.assertRaises(notify.NtfyBlocked):
+            notify.post(st, {"title": "c"})

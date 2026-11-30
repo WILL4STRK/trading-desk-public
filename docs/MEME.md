@@ -998,6 +998,14 @@ Helius 429. A guard in the follower pauses it on either breach.
 **Pushes (display only).** From PR #54 the phone gets only a wallet's **first buy of each coin** and the sells of
 that position. Every call is still written to `calls.jsonl` and shown in the Terminal.
 
+**Catch-up order (infrastructure, 2026-11-30, PR #56; no rule, fill or delay change).** After a restart the follower
+used to read each wallet's missed signatures in turn, oldest first, so swaps still inside the 120 s window waited behind
+older ones that were already lost. It now lists every wallet's unseen signatures first. It reads those whose block is
+at most 120 s old first, then the rest, oldest first within each group. A wallet's buy is still read before its own sell,
+and C1 and the random controls are mixed by time. The rules are the same: a swap first seen more than 120 s after its
+block is missed, a copy fills at the first sample at least 3 s after it is seen, and missed swaps stay missed. The
+fast-path guard also ignores the first 10 minutes after each start (the catch-up) and judges only later detections.
+
 Nothing in sections 19 to 19.6 changes.
 
 ## 20. C2: a deep scan for consistently profitable Solana wallets, two windows against luck (pre-registered 2026-11-24, before any C2 code or data)

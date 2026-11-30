@@ -66,6 +66,9 @@ class Clock:
 class Home(unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp(prefix="fastpath-"))
+        nb = mock.patch.object(C, "NTFY_BLOCK_FILE", self.dir / "ntfy-blocked.json")   # each test its own ntfy block
+        nb.start()
+        self.addCleanup(nb.stop)
         self.order = []
         self.clk = Clock(T)
         self.statuses = {}
@@ -264,6 +267,7 @@ class Digest(Home):
         self.assertEqual(lines[1], "S%s · 2 wallets · first at $0.0002000 · now +50%%" % b[:3])
         self.assertEqual(lines[2], "S%s · 1 wallet · first at $0.0002000 · now +0%%" % a[:3])
         self.assertIn("Terminal: http://127.0.0.1:8790/", lines)
+        self.assertIn("Top coin: https://dexscreener.com/solana/" + b, lines)     # b has the most wallets
         self.assertEqual((rec["coins"], rec["first_buys"], rec["push"]), (2, 3, "sent"))
         self.assertIsNone(fp.digest())                                  # nothing new in the next slot: no push
         self.clk.t += FP.DIGEST_S
@@ -293,7 +297,7 @@ class Digest(Home):
         self.assertEqual(rec["push"], "error: HTTP 429 from https://ntfy.sh")
         self.buy(fp, 0, coin(3), 3)
         self.clk.t = 1796058900.0 + FP.DIGEST_S                       # 17:30:00, the next slot end, inside the back-off
-        self.assertEqual(fp.digest()["push"], "ntfy_backoff")          # 15 minutes off after a 429
+        self.assertEqual(fp.digest()["push"], "ntfy_blocked")          # the shared block holds after a 429
         self.assertEqual(len(self.pushes), 1)
 
     def test_replay_of_the_calls_ledger_gives_at_most_four_pushes_an_hour(self):
@@ -563,3 +567,70 @@ class CopyRoutes(DemoCase):
             code, _, b = self.call("/api/meme/copychart?id=" + q)
             self.assertEqual(code, 400)
             self.assertIn("error", json.loads(b))
+
+
+class GraceCatchupAndNtfyBlock(GuardAndPause):
+    """The 2026-11-30 re-pin: the guard ignores the catch-up, the catch-up reads the swaps still inside the 120 s window
+    first, and one shared ntfy block stops every sender after a 429."""
+
+    def test_a_catch_up_spike_does_not_pause_but_a_post_grace_lag_does(self):
+        start = T
+        g = FP.Guard(self.dir / "events.jsonl", start + FP.GUARD_GRACE_S)
+        self.events([self.ev(start + i, 300.0, missed=i % 2 == 0) for i in range(0, 300, 10)])   # the catch-up
+        g.feed()
+        self.assertIsNone(g.check([start + 5], now=start + 400))         # inside the grace: ignored
+        self.assertIsNone(g.check([start + 5], now=start + FP.GUARD_GRACE_S + 60))
+        self.events([self.ev(start + FP.GUARD_GRACE_S + 10 + i, 1.0) for i in range(25)])
+        g.feed()
+        self.assertIsNone(g.check([], now=start + FP.GUARD_GRACE_S + 100))
+        self.events([self.ev(start + FP.GUARD_GRACE_S + 200 + i, 40.0) for i in range(10)])
+        g.feed()
+        self.assertIn("p90 40.0 s", g.check([], now=start + FP.GUARD_GRACE_S + 300))
+
+    def test_a_post_grace_miss_after_a_429_pauses(self):
+        g = FP.Guard(self.dir / "events.jsonl", T + FP.GUARD_GRACE_S)
+        self.events([self.ev(T + FP.GUARD_GRACE_S + 30, 130.0, missed=True)])
+        g.feed()
+        self.assertIn("missed after a Helius 429", g.check([T + FP.GUARD_GRACE_S + 20], now=T + FP.GUARD_GRACE_S + 40))
+
+    def test_catch_up_reads_the_window_first_oldest_first_both_arms_mixed(self):
+        now = T + 1000
+        sigs = [{"signature": "old1", "blockTime": now - 500}, {"signature": "new_sell", "blockTime": now - 30},
+                {"signature": "old2", "blockTime": now - 300}, {"signature": "new_buy", "blockTime": now - 90},
+                {"signature": "edge", "blockTime": now - 120}, {"signature": "noblock"}]
+        self.assertEqual([s["signature"] for s in F.catchup_order(sigs, now)],
+                         ["edge", "new_buy", "new_sell", "noblock", "old1", "old2"])
+
+    def test_backfill_reads_every_wallet_then_processes_in_catch_up_order(self):
+        now = T + 1000
+        lists = {W1: [{"signature": "a_new", "blockTime": now - 20, "err": None}, {"signature": "a_old", "blockTime": now - 400, "err": None}],
+                 W2: [{"signature": "b_new", "blockTime": now - 60, "err": None}, {"signature": "shared", "blockTime": now - 700, "err": None},
+                      {"signature": "b_fail", "blockTime": now - 10, "err": {"x": 1}}]}
+        lists[W1].append({"signature": "shared", "blockTime": now - 700, "err": None})
+        calls = []
+
+        class H:
+            def rpc(self, method, params):
+                calls.append(method)
+                return lists[params[0]]
+        eng = type("E", (), {})()
+        eng.state = {"last_sig": {W1: "x", W2: "y"}, "seen": ["a_old_seen"]}
+        order = []
+        with mock.patch.object(F, "process", lambda h, e, sig, log: order.append(sig)):
+            F.backfill(H(), eng, [W1, W2], lambda m: None, clock=lambda: now)
+        self.assertEqual(calls, ["getSignaturesForAddress"] * 2)          # every list before any transaction
+        self.assertEqual(order, ["b_new", "a_new", "shared", "a_old"])   # window first (oldest first), then the rest, once each
+        self.assertEqual(eng.state["last_sig"], {W1: "a_new", W2: "b_new"})
+
+    def test_one_shared_ntfy_block_with_retry_after(self):
+        self.assertIsNone(C.ntfy_blocked_until(T))
+        until = C.ntfy_block("copy digest", "error: HTTP 429 from https://ntfy.sh", T)
+        self.assertEqual(until, T + C.NTFY_BLOCK_S)                      # 30 minutes
+        self.assertEqual(C.ntfy_blocked_until(T + 60), T + 1800)
+        self.assertIsNone(C.ntfy_blocked_until(T + 1801))
+        self.assertEqual(C.retry_after_s("error: HTTP 429 from https://ntfy.sh (retry-after 7200)"), 7200.0)
+        self.assertEqual(C.ntfy_block("x", "y", T + 100, retry_after=7200), T + 100 + 7200)   # a longer Retry-After wins
+        self.assertEqual(C.ntfy_block("x", "y", T + 200), T + 100 + 7200)                     # never shortened
+        fp = self.make()
+        self.assertEqual(fp.pause("lag"), "ntfy_blocked")                # the DUET push waits too
+        self.assertEqual([o for o in self.order if isinstance(o, tuple)], [])

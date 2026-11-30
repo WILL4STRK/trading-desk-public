@@ -522,8 +522,22 @@ class Stream(threading.Thread):
             back = min(back * 2, 60)
 
 
-def backfill(h, eng, wallets, log):
-    """Signatures since the last processed one per wallet (oldest first). A wallet seen for the first time starts from now."""
+def catchup_order(sigs, now):
+    """The catch-up order (19.7, infrastructure): every wallet's unseen signatures together, those still inside the
+    MISSED_AFTER_S window first, then the rest; each group oldest first, so a wallet's buy is still read before its sell.
+    Both arms are mixed by time, so neither waits behind the other."""
+    fresh = [s for s in sigs if s.get("blockTime") is not None and now - s["blockTime"] <= C.MISSED_AFTER_S]
+    old = [s for s in sigs if s not in fresh]
+    key = lambda s: (s.get("blockTime") or 0, s["signature"])
+    return sorted(fresh, key=key) + sorted(old, key=key)
+
+
+def backfill(h, eng, wallets, log, clock=time.time):
+    """Signatures since the last processed one per wallet, read for every wallet first and then processed in
+    catchup_order(). A wallet seen for the first time starts from now (19.1 item 8). The fill rules do not change: a swap
+    first seen more than MISSED_AFTER_S after its block is missed, and a copy fills at the first sample DELAY_S after it
+    is seen."""
+    todo = []
     for w in sorted(wallets):
         last = eng.state["last_sig"].get(w)
         try:
@@ -536,9 +550,13 @@ def backfill(h, eng, wallets, log):
             eng.state["last_sig"][w] = sigs[0]["signature"]
         if not last:
             continue
-        for s in reversed(sigs):
-            if s.get("err") is None and s["signature"] not in eng.state["seen"]:
-                process(h, eng, s["signature"], log)
+        todo += [s for s in sigs if s.get("err") is None and s["signature"] not in eng.state["seen"]]
+    seen = set()
+    for s in catchup_order(todo, clock()):
+        if s["signature"] in seen:                    # a swap between two followed wallets is listed twice
+            continue
+        seen.add(s["signature"])
+        process(h, eng, s["signature"], log)
 
 
 def process(h, eng, sig, log):
@@ -691,7 +709,7 @@ def run(home=C.HOME, fast_alerts=False):
         else:
             fast = start_fast(home, h, roles, eng, log)
             fast[3].on_call = call_logger(calls_log, "fast", time.time() + CALL_LOG_S)
-            guard = FPm.Guard(Path(home) / "events.jsonl", time.time())
+            guard = FPm.Guard(Path(home) / "events.jsonl", time.time() + FPm.GUARD_GRACE_S)   # judge after the catch-up
     try:
         while True:
             try:

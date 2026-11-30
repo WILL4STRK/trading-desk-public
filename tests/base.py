@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 import shutil
 import tempfile
 import unittest
@@ -41,6 +42,10 @@ class DeskCase(unittest.TestCase):
         rt = mock.patch.object(memerug, "THREAD", False)
         rt.start()
         self.addCleanup(rt.stop)
+        from desk import notify as _notify
+        nb = mock.patch.object(_notify, "NTFY_BLOCK_FILE", Path(self.tmp) / "ntfy-blocked.json")   # each test its own block
+        nb.start()
+        self.addCleanup(nb.stop)
         for name in ("SEED", "FOLLOWER_STATE"):           # never the real research folder
             rp = mock.patch.object(memerug, name, memerug.Path(self.tmp) / ("no-" + name.lower()))
             rp.start()

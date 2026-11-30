@@ -15,3 +15,5 @@ DATA_EXISTED_AT_START = (REPO / "data").exists()
 SESSION_DATA = tempfile.mkdtemp(prefix="desk-test-session-")
 os.environ["DESK_DATA"] = SESSION_DATA
 atexit.register(shutil.rmtree, SESSION_DATA, True)
+# The shared ntfy block file (desk/notify.py, research/copy/common.py): never the real C:\Trading\ntfy-blocked.json
+os.environ["NTFY_BLOCK_FILE"] = os.path.join(SESSION_DATA, "ntfy-blocked.json")
