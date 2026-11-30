@@ -557,6 +557,38 @@ On 2026-11-24 (about 17:40 UTC) an exploratory table for rule P10 (section 21, P
 by their coin's latest safety-screen flags and showed each group's count, mean, median and win rate. Its rows included P0
 returns from inside the D1 forward window. No D1 veto, V1 or V2 split, stratum, random-veto draw or D1 number was
 computed, and nothing was acted on. Nothing in section 17 changes, and the forward window is still read once.
+### 17.4 Result, 2026-11-30: both vetoes fail (no change to section 17)
+
+The forward window (2026-11-23 03:21:52 to 2026-11-30 03:21:52 UTC, from the author time of the section 17 commit
+`92be491`) was read once, on 2026-11-30 at 14:54 UTC, with `research/downside/d1.py forward` at `27a78c1`. It ran in a
+separate checkout (`C:\Trading\research\downside\repo`), on a share-safe copy of the desk's `shadows.jsonl` (9,502 lines,
+sha256 `0340c4ae06cbedacd90b612a4532dc7accd545a34591d9d3fb04f26c97031e8a`).
+- Lock: `forward.lock`, "forward window read 2026-11-30 14:54 UTC".
+- `forward.json` sha256: `86f3e331a5b3629e79b4add1849c1851cc953dbebd55cdecb64600ade7e880e6`.
+- Before the read, `docs/CHANGES.md` had no P0, screen or section 2/3 entry inside the window.
+- The longest desk restart gap in the window was 63 s (2026-11-26 03:34:38 to 03:35:41 UTC).
+
+17.1's duplicate rule removed **1** close, the one it names. There were **2,438** signals on 1,164 coins in the window,
+and **0** unresolved.
+
+| | V1 | V2 |
+|---|---|---|
+| Skip share | 53.5 % (1,305) | 24.8 % (604) |
+| Kept mean vs skipped mean | -8.27 vs -11.45 | -10.56 vs -8.21 |
+| Mean with the veto vs a random veto | -3.85 vs -4.24 | -7.94 vs -7.52 |
+| **Per-signal gain vs random (95 % whole-coin range)** | **+0.38 [-0.08, +0.76]** | **-0.42 [-0.75, -0.06]** |
+| Slice gains, 4 time slices | +0.83, +0.01, +0.57, -0.54 (3 of 4 positive) | -0.39, -0.46, -0.56, -0.03 (0 of 4) |
+| Severe rate: veto vs random (no veto) | 20.4 % vs 23.6 % (56.0 %) | 44.9 % vs 42.9 % (56.0 %) |
+| Floor: 300 signals, 100 coins | met | met |
+| Gain's lower bound above 0 | no | no |
+| Positive in 3 of 4 slices | yes | no |
+| Severe rate below random | yes | no |
+| **Verdict** | **fail** | **fail** |
+
+**Both vetoes fail. V1's gain range [-0.08, +0.76] crosses 0, and V2 does worse than a random veto.** Neither veto is
+adopted, and no number or rule in section 17 changes. A new veto would need its own pre-registration and a new forward
+window; nothing from this window's numbers may be used to choose its rules or numbers. The desk's D1 cards may show
+these numbers now that `forward.lock` exists (17.2).
 
 ## 18. L1: a continuously learning model on P0's entries (pre-registered 2026-11-23, before any code and before any of its data)
 
@@ -966,6 +998,102 @@ Three real version-1 buys (PumpSwap, pump.fun curve, Raydium LaunchLab; tests/fi
 parsers with the same signer, mint, token and SOL amounts, block time and slot as Helius's own enhanced parse. In the ~1,850
 version-1 transactions searched, the message has no `header` and no `addressTableLookups`, every account key is listed
 in the transaction itself, and meta has no `loadedAddresses`; the parsers read the jsonParsed signer flags, so this needs no change.
+
+### 19.4 C1-S closed, 2026-11-29 (no forward test; no rule in 19 to 19.3 changes)
+
+**Decision.** C1-S is closed without a frozen list. It gets no forward test. C1 is unaffected: its list was frozen in commit `3bd009d`
+(2026-11-29 12:59:27 -05:00), and its forward window runs as section 19 says.
+
+**Why.** The discovery run (`discover.py kol`, report `research/copy/DISCOVERY-C1S.md`, generated 2026-11-29 19:35:44 UTC) does not
+support a list:
+- **Credit cap.** It used the whole 19.1 budget of 300,000 Helius credits. After that, **53,750 candidates** were skipped unscored
+  (`excluded.credit_cap`). So the list depends on the order in which the run reached candidates, not on a full scan.
+- **One rule made the links.** After exclusions, **491 of 494 links** came from rule (b), lead buys. Only **1** came from rule (a), funded, and
+  **2** from rule (c), sweep. Rule (b) does not tie a wallet to the caller's money; (a) and (c) do.
+- **One cluster dominated.** Of the 493 side wallets, **338** were in cluster K30. Only 7 of the 16 main wallets that passed the exchange
+  check had any side wallet. Hundreds of wallets buying shortly before one caller fit copy-bots or a crowd that follows the same signals,
+  not side wallets of that caller.
+
+**Records.** `DISCOVERY-C1S.md` is committed as the record of the run. It holds counts only, no address, name or cluster map.
+`WALLETS-C1S.json` is **not** committed, and nothing reads it. The name-to-cluster map stays only in `C:\Trading\secrets\kol-map.json`.
+
+**A retry is a new study.** It needs its own pre-registration. It links wallets by rules (a) and (c) only, with no rule (b), and its budget
+must be big enough that no candidate is left unscored. Nothing from this run's lists is reused to choose its rules or numbers.
+
+### 20.2 Amendment, 2026-11-24 (before any snapshot and before any C2 data)
+
+**What exists before this amendment.** No C2 snapshot, buyer list, wallet history, swap, price or P&L exists or has been read. The only
+C2 input read so far is the dexscreener.com ranking page of 20.1 (`C:\Trading\research\copy2\input\ranking-page.json`, its token list
+only). This amendment also draws on a methods memo, Meambot `research/copy/CODEX-COPY-METHODS.md` (commit `dbff14c`, branch
+`codex/copy-research`, 2026-11-24). That memo holds published literature and product documentation only, and no C2 data.
+It warns that "the most impressive leader fills may be the least copyable" and that "random wallets may supply a weak counterfactual". Its
+Draft 1 proposes selecting leaders by **prior copyable return** against a control matched on activity, size and launch age.
+
+**1. The selection score is the copyable return, not the wallet's own P&L.** In 20.D, "net realized P&L" and every measure built on it
+(qualification, rank, against luck) now mean the **copyable P&L** defined here. The wallet's own P&L, as 20.D first defined it, is
+kept and reported, never used to select.
+
+- **Replayed follower.** For each wallet, its section 19 swaps of coins outside the set in the history period are replayed in time
+  order. A wallet **buy** opens a follower position of **0.1 SOL** when the follower holds none of that mint (one per coin, as 19.B). The
+  follower buys at the **first price at least 3 s after the wallet's buy**. A buy while the follower already holds that mint is not copied.
+- **Mirrored sells.** On each wallet **sell** of a mint the follower holds, the follower sells the same fraction of its remaining tokens.
+  The fraction is the tokens the wallet sold divided by its balance just before that sale, as in 19.B. The follower sells at the **first
+  price at least 3 s after the wallet's sell**.
+- **Time exit, as 20.E copies forward.** A follower position still open **24 h** after the follower's buy sells the rest at the first
+  price at or after that time.
+- **A price.** "The first price" is the first successful swap of that mint against SOL, by any signer, with block time at or after the
+  given time. Its price is the swapping account's SOL change divided by its token change. Its **liquidity** is twice the pool's SOL
+  reserve after that swap (the pool's WSOL token-account post-balance).
+  - No such swap within **120 s** of a wallet buy: the buy is not copied, and it is counted.
+  - No such swap before T20 for a sell or the time exit: that leg is unfilled. Its tokens stay unrealized and are not counted, as 20.D
+    treats tokens still held. The leg is counted.
+- **Costs.** These are the desk cost of 20.D plus the price impact of 19.B, both in SOL.
+  - Buy fill = `price x (1 + 0.0175 + 0.1 / reserve)`.
+  - Sell fill = `price x (1 - 0.0175 - value / reserve)`.
+  - `reserve` is the pool's SOL reserve (half the liquidity above), and `value` is the leg's SOL value at `price`.
+- **A copyable trade** is one follower sell leg: SOL received minus the cost basis of the tokens sold (average cost). It belongs to the
+  window of the follower's sell time. A position opened before `T20 - 180 d` does not exist; a wallet sell before its first copied buy is
+  not mirrored.
+
+**2. Qualification, rank and luck use the copyable measure** with the same numbers as 20.D:
+- **Qualify:** in **each** window A and B, copyable net P&L > 0, copyable trades on at least **5 distinct coins**, and the largest single
+  copyable trade's profit at most **40 %** of that window's copyable net. Only coins outside the set count, as before.
+- **Rank:** window B's copyable net P&L divided by its bootstrap standard error. B's copyable trades are resampled with replacement
+  **1,000** times, `random.Random(20)`, and the SE is the standard deviation of the resampled sums. Ties go by address. Freeze the top
+  **50**.
+- **Against luck:** eligible wallets are those that passed 20.C with copyable trades on at least 5 distinct outside-set coins in each
+  window. Each eligible wallet's copyable trade P&Ls are permuted across its own copyable trade slots (each slot keeps its coin and
+  window), **1,000** times, `random.Random(20)`. The null, the 95th and 99th percentiles, and the "clearly above chance" rule are unchanged.
+  If the actual count is not clearly above chance, C2 stops with no forward test.
+
+**3. Report beside each qualifier** (in `WALLETS-C2.json` dev stats and the scan report), per window:
+- its **own** realized P&L (20.D as first written, in SOL) and its own return per SOL of basis sold;
+- its **copyable** P&L (in SOL, on 0.1 SOL copies) and the copyable return per SOL of follower basis sold;
+- the **gap** = own return minus copyable return, in percentage points.
+
+The report gives the **average gap** over the qualifiers, per window, and the counts of uncopied buys and unfilled legs.
+
+**4. The random control is matched on three measures, in terciles** (replacing 20.D's quintile of swaps a day). Following the memo's
+matched-control advice:
+- **Swaps a day:** buys and sells over the history period, as 20.D's control used.
+- **Median entry liquidity:** over the wallet's buys of outside-set coins, the median liquidity (twice the pool's SOL reserve after the
+  wallet's own buy).
+- **Median token age at entry:** buy time minus the block time of the mint's earliest transaction.
+
+Each measure is cut at its 33rd and 67th percentile over the eligible wallets, which gives 27 cells. Each C2 wallet draws one control from
+eligible wallets that did not qualify, in its own cell, without replacement, `random.Random(20)`, candidates sorted by address. If its cell
+has no candidate left, the draw comes from the nearest cell: smallest sum of tercile steps, ties to the lower cell in the order swaps,
+liquidity, age. Every non-exact match is counted and reported.
+
+**5. Budget and code.**
+- The copyable replay and the age measure need Helius calls that 20.F's estimate of about 17M credits did not include: one price lookup
+  per copied leg and one earliest-transaction lookup per outside-set mint.
+- The hard stop stays at **20,000,000** credits, and the SHA-256 wallet order of 20.F is unchanged.
+- A new estimate is given to the user before the scan, which still does not start without the user's confirmation (20.F).
+- `research/copy2/scan.py` at this commit still implements 20.D as first written. It is changed to this amendment in a separate commit
+  before any scan runs.
+
+Nothing else in section 20 changes: the coins, buyers, exclusions, copy rules, pass bar and T20 stay as written.
 
 ## 21. Rule P10: yellow, P0's entries on coins with only one or two warn-level flags (pre-registered 2026-11-24, before any P10 code and before any outcome was looked at)
 

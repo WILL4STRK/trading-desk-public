@@ -57,6 +57,8 @@ SCREEN_TTL = 6 * 3600      # a safety report is read again after this
 SCREENS_PER_RUN = 12
 GT_PER_RUN = 8             # GeckoTerminal calls a run may spend (30 a minute allowed; the run is about once a minute)
 MIG_RESERVE = 2            # GeckoTerminal calls a run keeps back for rule P7's one-time decisions (docs/MEME.md s.9)
+BOOK_GT_PER_RUN = 6        # a separate budget for replaying the practice books' positions: a refill changes which
+                           # positions are open, and must never change what the shadows, P7 or the screens can fetch
 GAP = 180                  # seconds without a look before an open item is replayed from candles
 LIQ_PULL = 0.5             # paper: sell if the pool's liquidity falls under half of what it was at the buy
 UA = "trading-desk/1 (paper research; read-only)"
@@ -696,17 +698,21 @@ def _run(now, fetch, demo=False):
         tracked.get(sh["key"], {}).get("cool", {})[sh["policy"]] = ts + R.COOLDOWN_MIN * 60
         out["shadows_closed"] += 1
 
-    # 3. exits: from this run's sample, or from candles when the desk was away
-    items = [(("pos", bn, ba), p) for bn, ba in accts for p in list(ba["positions"])] + [(("sh", None, None), sh)
-                                                                                         for sh in list(shadows)]
+    # 3. exits: from this run's sample, or from candles when the desk was away. Shadows first, from the shared budget
+    # (GT_PER_RUN, which P7 and the breakout check also use); the books' positions after, from their own
+    # (BOOK_GT_PER_RUN). So the books, and a refill of them, never change a shadow's replay.
+    book_budget = [BOOK_GT_PER_RUN]
+    items = [(("sh", None, None), sh) for sh in list(shadows)] + [(("pos", bn, ba), p) for bn, ba in accts
+                                                                   for p in list(ba["positions"])]
     for (kind, bn, ba), it in items:
+        budget = book_budget if kind == "pos" else gt_budget
         t = tracked.get(it["key"]) or {}
         entry_px, entry_ts = it["px"], it["ts"]
         hit = None
         moon = it.get("policy") in MN.POLICIES
         quick = it.get("policy") in QK.POLICIES
-        if now - it.get("checked", entry_ts) > GAP and t.get("pool") and gt_budget[0] > MIG_RESERVE:
-            gt_budget[0] -= 1
+        if now - it.get("checked", entry_ts) > GAP and t.get("pool") and budget[0] > (MIG_RESERVE if kind == "sh" else 0):
+            budget[0] -= 1
             try:
                 hold = MN.HOLD_MIN if moon else QK.HOLD_MIN if quick else R.HOLD_MIN
                 bars = gt_bars(t["chain"], t["pool"], min(now, entry_ts + hold * 60 + 300), limit=300 if moon else 60,

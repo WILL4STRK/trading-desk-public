@@ -157,6 +157,11 @@ class Watchdog(unittest.TestCase):
         line = self.watch()
         self.assertIn("opens_without_prediction=0", line)
 
+    def test_windows_powershell_does_not_round_matching_decimal_timestamps_differently(self):
+        ts = 1795960525.100474
+        self.write([self.shadow("solana:A", ts), self.shadow("solana:A", ts + 0.000001)], [("solana:A", ts)])
+        self.assertIn("opens_10min=2 opens_without_prediction=1", self.watch())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -152,20 +152,24 @@ class RefillLeavesTheForwardRecordAlone(DeskCase):
             self.assertEqual(logs, base_logs)                                  # shadows.jsonl and every other log
             self.assertEqual(json.dumps(s["shadows"], sort_keys=True), json.dumps(base["shadows"], sort_keys=True))
             self.assertEqual(s.get("mig_pending"), base.get("mig_pending"))
-            self.assertEqual(calls, base_calls)                                 # the same data requests
+            if gap:                                    # the books' own candle replays differ; everything else is the same
+                self.assertTrue(any("/ohlcv/" in c for c in base_calls))      # candles were replayed after the gap
+                self.assertEqual([c for c in calls if "/ohlcv/" not in c], [c for c in base_calls if "/ohlcv/" not in c])
+            else:
+                self.assertEqual(calls, base_calls)                             # the same data requests
             self.assertEqual(s["account"]["season"], 2)
             self.assertNotEqual(s["account"], base["account"])                 # the balances did change
 
     def test_shadows_and_every_shadow_are_byte_identical_with_and_without_the_refill(self):
         self.check(gap=False)
 
-    @unittest.expectedFailure
-    def test_known_limit_after_a_gap_the_books_share_the_candle_budget_with_the_shadows(self):
-        """Known limit (pre-existing, not the refill's code): after more than GAP seconds without a look, open book
-        positions and open shadows are replayed from GeckoTerminal candles out of one budget (GT_PER_RUN), positions
-        first. A refill changes which positions are open, so a later replay can reach a shadow a pass earlier or
-        later. Fixing it changes the shadow replay order, which is frozen until the D1 window ends (2026-11-30)."""
+    def test_after_a_gap_over_180_s_shadows_are_byte_identical_with_and_without_the_refill(self):
+        """After more than GAP (180 s) without a look, open shadows and open book positions are replayed from
+        GeckoTerminal candles. Shadows go first, from the shared budget; the books use their own (BOOK_GT_PER_RUN).
+        So a refill, which changes which positions are open, cannot move a shadow's replay by a pass."""
+        self.assertEqual(meme.GAP, 180)
         self.check(gap=True)
+
 
 
 class Views(DeskCase):
@@ -210,6 +214,25 @@ class Views(DeskCase):
         back = 20.0 * 1.10 * (1 - imp) / (1 + imp)
         self.assertEqual((s["trades"], s["open"], s["wins"]), (1, 1, 1))
         self.assertAlmostEqual(s["equity"], round(100 - 20 + back, 2), places=2)
+
+    def test_l1_card_shows_the_prediction_distribution_and_takes_after_warm_up(self):
+        out = self.home / "learner" / "out"
+        t = MS.L1_T0 + 100
+        preds = [-8.0, -6.0, -5.5, -5.0, -4.0, -3.5, -3.0, -2.0, -1.0, 2.0]          # 10 after warm-up, one above 0
+        rows = [{"key": "w%d" % i, "entry_ts": t + i, "pred": 0.0, "take": False, "warmup": True} for i in range(3)]
+        rows += [{"key": "k%d" % i, "entry_ts": t + 10 + i, "pred": v, "take": v > 0, "warmup": False} for i, v in enumerate(preds)]
+        _lines(out / "predictions.jsonl", rows, torn='{"key": "torn", "pred": 99')
+        st = self.cards()["l1"]["preds"]
+        self.assertEqual(st, {"n": 10, "warmup": 3, "median": -3.75, "p90": -1.0, "max": 2.0, "takes": 1})
+
+    def test_l1_card_with_no_predictions_yet(self):
+        self.assertEqual(self.cards()["l1"]["preds"], {"n": 0, "warmup": 0, "median": None, "p90": None, "max": None, "takes": 0})
+        self.assertNotIn("preds", self.cards()["c1"])
+
+    def test_the_page_shows_the_l1_prediction_line(self):
+        js = (Path(MS.__file__).parent / "static" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("function predLine(p)", js)
+        self.assertIn("${predLine(a.preds)}", js)
 
     def test_c1_and_c1s_are_20_a_copy_from_their_own_logs(self):
         home = self.home / "copy"
