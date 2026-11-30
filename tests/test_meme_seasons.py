@@ -152,20 +152,24 @@ class RefillLeavesTheForwardRecordAlone(DeskCase):
             self.assertEqual(logs, base_logs)                                  # shadows.jsonl and every other log
             self.assertEqual(json.dumps(s["shadows"], sort_keys=True), json.dumps(base["shadows"], sort_keys=True))
             self.assertEqual(s.get("mig_pending"), base.get("mig_pending"))
-            self.assertEqual(calls, base_calls)                                 # the same data requests
+            if gap:                                    # the books' own candle replays differ; everything else is the same
+                self.assertTrue(any("/ohlcv/" in c for c in base_calls))      # candles were replayed after the gap
+                self.assertEqual([c for c in calls if "/ohlcv/" not in c], [c for c in base_calls if "/ohlcv/" not in c])
+            else:
+                self.assertEqual(calls, base_calls)                             # the same data requests
             self.assertEqual(s["account"]["season"], 2)
             self.assertNotEqual(s["account"], base["account"])                 # the balances did change
 
     def test_shadows_and_every_shadow_are_byte_identical_with_and_without_the_refill(self):
         self.check(gap=False)
 
-    @unittest.expectedFailure
-    def test_known_limit_after_a_gap_the_books_share_the_candle_budget_with_the_shadows(self):
-        """Known limit (pre-existing, not the refill's code): after more than GAP seconds without a look, open book
-        positions and open shadows are replayed from GeckoTerminal candles out of one budget (GT_PER_RUN), positions
-        first. A refill changes which positions are open, so a later replay can reach a shadow a pass earlier or
-        later. Fixing it changes the shadow replay order, which is frozen until the D1 window ends (2026-11-30)."""
+    def test_after_a_gap_over_180_s_shadows_are_byte_identical_with_and_without_the_refill(self):
+        """After more than GAP (180 s) without a look, open shadows and open book positions are replayed from
+        GeckoTerminal candles. Shadows go first, from the shared budget; the books use their own (BOOK_GT_PER_RUN).
+        So a refill, which changes which positions are open, cannot move a shadow's replay by a pass."""
+        self.assertEqual(meme.GAP, 180)
         self.check(gap=True)
+
 
 
 class Views(DeskCase):
