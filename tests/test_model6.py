@@ -177,5 +177,65 @@ class HoldoutGuard(Base):
         self.assertEqual((self.d / "holdout-split.lock").read_bytes(), before)
 
 
+class HoldoutRun(Base):
+    SPLIT = 1795614947.8
+
+    def fixture(self):
+        split = self.SPLIT
+        lock = {"split_epoch": split, "split": "x", "window_end_epoch": split + 20000, "window_end": "y",
+                "gaps_over_5min": []}
+        (self.d / "holdout-split.lock").write_text(json.dumps(lock))
+
+        def launch(mint, t):
+            return {"event": "launch", "mint": mint, "t_recv": t, "pool": "pump", "sampled": True, "creator": "c"}
+        starts = {"dev": split - 4000, "hold": split + 10, "late": split + 20000}
+        (self.d / "launches-x.jsonl").write_text("\n".join(json.dumps(launch(m, t)) for m, t in starts.items()) + "\n")
+        tr = [dict(state(t + 303 + i, VS0, VT0), mint=m) for m, t in starts.items() for i in range(3)]
+        (self.d / "trades-x.jsonl").write_text("\n".join(json.dumps(r) for r in tr) + "\n")
+        out = self.d / "out"
+        out.mkdir()
+        sol = {str(int(h)): 100.0 for h in range(int(split - 8000) // 3600 * 3600, int(split + 30000), 3600)}
+        (out / "price-cache.json").write_text(json.dumps({"solusd": sol, "swap": {}}))
+        return out, (self.d / "holdout-split.lock").read_bytes()
+
+    def test_reads_only_holdout_launches_once(self):
+        out, before = self.fixture()
+        rep = self.m.main(offline=True, side="holdout")
+        self.assertEqual(rep["funnel"]["sampled"], 1)
+        mints = json.loads((out / "model6-holdout-trades.json").read_text())
+        self.assertEqual({row[3] for v in mints.values() for row in v}, {"hold"})
+        self.assertEqual(rep["pass_bar"]["L1"]["verdict"], "inconclusive (fewer than 100 trades)")
+        with self.assertRaises(SystemExit):
+            self.m.main(offline=True, side="holdout")
+        self.assertEqual((self.d / "holdout-split.lock").read_bytes(), before)
+
+    def test_started_marker_blocks_a_rerun_after_a_crash(self):
+        out, _ = self.fixture()
+        (out / "model6-holdout.started").write_text("")
+        with self.assertRaises(SystemExit):
+            self.m.main(offline=True, side="holdout")
+        self.assertFalse((out / "model6-holdout.json").exists())
+
+    def test_holdout_refuses_fill_a(self):
+        self.fixture()
+        with self.assertRaises(SystemExit):
+            self.m.main(offline=True, fill="A", side="holdout")
+
+
+class PassBar(Base):
+    def test_time_folds_and_checks(self):
+        xs = [(t, 0.1) for t in range(0, 100, 1)] + [(t, -0.5) for t in range(300, 310)]
+        s = self.m.stats(xs, span=(0, 400))
+        self.assertEqual(s["fold_n"], [100, 0, 0, 10])
+        self.assertEqual(s["folds_positive"], 1)
+        ctrl = {"all": {"n": 500, "mean": -0.6}}
+        pb = self.m.pass_bar({"all": s}, ctrl)
+        self.assertEqual(pb["verdict"], "fail")
+        self.assertFalse(pb["checks"]["ge_10_trades_each_slice"])
+        self.assertTrue(pb["checks"]["beats_control_mean"])
+        good = self.m.stats([(t, 0.2) for t in range(0, 400, 2)], span=(0, 400))
+        self.assertEqual(self.m.pass_bar({"all": good}, ctrl)["verdict"], "pass")
+
+
 if __name__ == "__main__":
     unittest.main()
