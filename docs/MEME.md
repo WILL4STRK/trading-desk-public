@@ -960,6 +960,27 @@ parsers with the same signer, mint, token and SOL amounts, block time and slot a
 version-1 transactions searched, the message has no `header` and no `addressTableLookups`, every account key is listed
 in the transaction itself, and meta has no `loadedAddresses`; the parsers read the jsonParsed signer flags, so this needs no change.
 
+### 19.4 C1-S closed, 2026-11-29 (no forward test; no rule in 19 to 19.3 changes)
+
+**Decision.** C1-S is closed without a frozen list. It gets no forward test. C1 is unaffected: its list was frozen in commit `3bd009d`
+(2026-11-29 12:59:27 -05:00), and its forward window runs as section 19 says.
+
+**Why.** The discovery run (`discover.py kol`, report `research/copy/DISCOVERY-C1S.md`, generated 2026-11-29 19:35:44 UTC) does not
+support a list:
+- **Credit cap.** It used the whole 19.1 budget of 300,000 Helius credits. After that, **53,750 candidates** were skipped unscored
+  (`excluded.credit_cap`). So the list depends on the order in which the run reached candidates, not on a full scan.
+- **One rule made the links.** After exclusions, **491 of 494 links** came from rule (b), lead buys. Only **1** came from rule (a), funded, and
+  **2** from rule (c), sweep. Rule (b) does not tie a wallet to the caller's money; (a) and (c) do.
+- **One cluster dominated.** Of the 493 side wallets, **338** were in cluster K30. Only 7 of the 16 main wallets that passed the exchange
+  check had any side wallet. Hundreds of wallets buying shortly before one caller fit copy-bots or a crowd that follows the same signals,
+  not side wallets of that caller.
+
+**Records.** `DISCOVERY-C1S.md` is committed as the record of the run. It holds counts only, no address, name or cluster map.
+`WALLETS-C1S.json` is **not** committed, and nothing reads it. The name-to-cluster map stays only in `C:\Trading\secrets\kol-map.json`.
+
+**A retry is a new study.** It needs its own pre-registration. It links wallets by rules (a) and (c) only, with no rule (b), and its budget
+must be big enough that no candidate is left unscored. Nothing from this run's lists is reused to choose its rules or numbers.
+
 ### 20.2 Amendment, 2026-11-24 (before any snapshot and before any C2 data)
 
 **What exists before this amendment.** No C2 snapshot, buyer list, wallet history, swap, price or P&L exists or has been read. The only
