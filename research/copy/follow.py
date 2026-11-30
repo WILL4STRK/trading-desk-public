@@ -596,14 +596,26 @@ def start_fast(home, h, roles, eng, log):
             return "sent"
         except Exception as e:
             return "error: %s" % C.mask(e)
+    from research.copy import creators as CR
+    rugs = CR.call_marks(CR.Creators(fh), CR.LEDGER)   # the desk's rug ledger, read only (display and study field)
     fast = F.FastPath(home, roles, fh.rpc, post, dex_prices, cached_sol_usd, F.symbol_lookup(fh.url, {}),
-                      lambda sig: sig in eng.state["seen"], log)
+                      lambda sig: sig in eng.state["seen"], log, rugs=rugs)
     stop = threading.Event()
     threading.Thread(target=fast.worker, args=(stop,), daemon=True).start()
     st = F.FastStream(fh.wss, fast, log)
     st.start()
     log("fast path: %d wallets at processed" % len(fast.who))
-    return fast, st, stop
+    return fast, st, stop, fh
+
+
+RECENT_429_S = 600
+
+
+def recent_429(*hs, now=None):
+    """Times (UTC epoch) of this process's Helius rate-limit answers in the last RECENT_429_S seconds, for state.json. The
+    desk's creator lookups (desk/memerug.py) read them and stand aside while any is there. Display only."""
+    now = time.time() if now is None else now
+    return sorted(round(t, 1) for h in hs if h is not None for t in list(getattr(h, "r429", ())) if now - t < RECENT_429_S)
 
 
 def run(home=C.HOME, fast_alerts=False):
@@ -644,6 +656,7 @@ def run(home=C.HOME, fast_alerts=False):
                 eng.state["last_sig"][w] = sig
             eng.tick()
             eng.state["credits"] = h.credits
+            eng.state["helius_429"] = recent_429(h, fast[3] if fast else None)
             eng.save()
     finally:
         st.stop.set()
