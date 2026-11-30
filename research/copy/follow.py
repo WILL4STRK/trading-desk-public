@@ -582,7 +582,7 @@ def cached_sol_usd(refresh=False):
 
 def start_fast(home, h, roles, eng, log):
     from research.copy import fastpath as F
-    fh = C.Helius(C.load_key(), rps=2)                 # its own pacer: 8 + 2 stays within 10 RPC calls/s
+    fh = C.Helius(C.load_key(), rps=1)                 # its own pacer: 8 + 1 stays under 10 RPC calls/s
 
     def post(title, message):
         a = eng.alerter
@@ -598,8 +598,9 @@ def start_fast(home, h, roles, eng, log):
             return "error: %s" % C.mask(e)
     from research.copy import creators as CR
     rugs = CR.call_marks(CR.Creators(fh), CR.LEDGER)   # the desk's rug ledger, read only (display and study field)
-    fast = F.FastPath(home, roles, fh.rpc, post, dex_prices, cached_sol_usd, F.symbol_lookup(fh.url, {}),
-                      lambda sig: sig in eng.state["seen"], log, rugs=rugs)
+    busy = lambda: any(time.time() - t < F.BUSY_S for t in list(h.r429) + list(fh.r429))
+    fast = F.FastPath(home, roles, fh.rpc, post, dex_prices, cached_sol_usd, F.symbol_lookup(fh.url, {}, pace=fh.pace.wait),
+                      lambda sig: sig in eng.state["seen"], log, rugs=rugs, busy=busy)
     stop = threading.Event()
     threading.Thread(target=fast.worker, args=(stop,), daemon=True).start()
     st = F.FastStream(fh.wss, fast, log)

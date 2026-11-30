@@ -39,8 +39,10 @@ PUMP = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P"
 TRADE_DISC = bytes([189, 219, 127, 211, 78, 230, 97, 238])     # pump.fun TradeEvent (idl/pump.json)
 TRADE_MIN = 129                                                  # through the virtual / real reserves
 TOKEN_DECIMALS = 6                                               # every pump.fun mint
-FAST_TX_WAIT_S = 10.0
-FAST_TX_EVERY = 0.25
+FAST_TX_WAIT_S = 6.0           # a non-pump.fun swap: at most 3 getTransaction tries, 2 s apart (was 40 in 10 s)
+FAST_TX_EVERY = 2.0
+BUSY_S = 60.0                  # the paper follower had a Helius 429 this recently: the fast path makes no Helius call
+NTFY_BACKOFF_S = 900.0         # after an ntfy 429, no push for 15 minutes
 DROP_CHECK_S = 90.0
 SOL_EVERY = 60.0
 SYMBOL_TIMEOUT = 1.0
@@ -187,12 +189,15 @@ class FastPath:
     rpc(method, params), post(title, message) -> status, prices(mints) (follow.dex_prices), sol_usd() (cached SOL/USD),
     symbol(mint), landed(sig) -> True once the confirmed pipeline has parsed it, clock()."""
 
-    def __init__(self, home, roles, rpc, post, prices, sol_usd, symbol, landed, log, clock=time.time, rugs=None):
+    def __init__(self, home, roles, rpc, post, prices, sol_usd, symbol, landed, log, clock=time.time, rugs=None,
+                 busy=None):
         self.home = Path(home)
         self.calls_path, self.drops_path = self.home / CALLS, self.home / DROPS
         self.rpc, self.post, self.prices, self.sol_usd, self.symbol = rpc, post, prices, sol_usd, symbol
         self.landed, self.log, self.clock = landed, log, clock
         self.rugs = rugs                                # rugs(mint, cache_only) -> mark or None (creators.call_marks)
+        self.busy = busy or (lambda: False)             # True while the paper follower's Helius is rate-limited
+        self.push_off_until = -1e18                     # ntfy back-off
         self.who = {}                                   # wallet -> [role] of the alert arms
         for w, rs in roles.items():
             rs = [r for r in rs if r["arm"] in ALERT_ARMS]
@@ -217,6 +222,9 @@ class FastPath:
         sig = value["signature"]
         swaps = [dict(t, src="logs") for t in swaps_from_logs(value.get("logs"), wallet)]
         if not swaps:
+            if self.busy():                             # the paper follower comes first: no call for this swap
+                self.log("fast: skipped %s (Helius busy)" % sig[:8])
+                return []
             swaps = self._from_tx(sig, wallet)
         out = []
         for s in swaps:
@@ -250,7 +258,7 @@ class FastPath:
         own = s["sol"] / s["tokens"]                    # SOL per token, the wallet's own swap
         buy = self.open_buy.get((tag, mint)) if s["side"] == "sell" else None
         since = round((own / buy["own_px_sol"] - 1) * 100, 2) if buy and buy.get("own_px_sol") else None
-        sym = self.symbol(mint) or mint[:6]
+        sym = (self.symbol(mint) if not self.busy() else None) or mint[:6]
         sol_usd = self.sol_usd()
         rug = None
         if self.rugs:
@@ -261,13 +269,17 @@ class FastPath:
         title, msg = push_text(tag, s["side"], sym, mint, own, sol_usd, s["sol"], since, rug)
         now = self.clock()
         self.sent = [t for t in self.sent if now - t < 3600]
-        if len(self.sent) >= C.ALERT_CAP:
+        if now < self.push_off_until:
+            status = "ntfy_backoff"
+        elif len(self.sent) >= C.ALERT_CAP:
             status = "capped"
         else:
             status = self.post(title, msg)
         t_push = self.clock()
-        if status == "sent":
-            self.sent.append(t_push)
+        if status not in ("capped", "ntfy_backoff"):
+            self.sent.append(t_push)                    # every attempt counts toward the cap, sent or failed
+        if "429" in str(status):
+            self.push_off_until = t_push + NTFY_BACKOFF_S
         q = {}
         try:                                            # after the push: the price at t_push, for the ledger only
             q = (self.prices([mint]) or {}).get(mint) or {}
@@ -297,9 +309,12 @@ class FastPath:
         """Calls older than DROP_CHECK_S whose transaction the confirmed pipeline has not parsed: ask the chain once."""
         now = self.clock() if now is None else now
         for sig in [s for s, rows in self.pending.items() if now - rows[0]["t_push"] >= DROP_CHECK_S]:
-            rows = self.pending.pop(sig)
             if self.landed(sig):
+                self.pending.pop(sig)
                 continue
+            if self.busy():                              # ask the chain later, when Helius is quiet
+                continue
+            rows = self.pending.pop(sig)
             try:
                 st = ((self.rpc("getSignatureStatuses", [[sig], {"searchTransactionHistory": True}]) or {}).get("value")
                       or [None])[0]
@@ -396,12 +411,15 @@ class FastStream(threading.Thread):
             back = min(back * 2, 60)
 
 
-def symbol_lookup(helius_url, cache, http=C.http_json):
-    """mint -> symbol from memory, else Helius getAsset (metadata only, SYMBOL_TIMEOUT s, no retry); None if unknown."""
+def symbol_lookup(helius_url, cache, http=C.http_json, pace=None):
+    """mint -> symbol from memory, else Helius getAsset (metadata only, SYMBOL_TIMEOUT s, no retry); None if unknown.
+    pace: the fast path's Helius pacer, so getAsset counts toward its calls a second."""
     def symbol(mint):
         if mint in cache:
             return cache[mint]
         try:
+            if pace:
+                pace()
             r = (http(helius_url, {"jsonrpc": "2.0", "id": 1, "method": "getAsset", "params": {"id": mint}},
                       timeout=SYMBOL_TIMEOUT) or {}).get("result") or {}
             s = ((r.get("content") or {}).get("metadata") or {}).get("symbol") or (r.get("token_info") or {}).get("symbol")

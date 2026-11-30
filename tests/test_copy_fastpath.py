@@ -193,6 +193,59 @@ class Ledger(Home):
         self.assertEqual(FP.latency([]), {"n": 0, "median_s": None, "p90_s": None})
 
 
+class Throttle(Home):
+    """The paper follower comes first: failed pushes count toward the cap, an ntfy 429 stops pushes for 15 minutes, and
+    while Helius is rate-limiting the follower the fast path makes no Helius call at all (2026-11-30 incident)."""
+
+    def swap(self, fp, i, buy=True):
+        sig = ("%d" % (i % 10)) * 87
+        return fp.on_notification(W1, note(sig + str(i), [trade_log(MINT, W1, 10**9, 10**12, buy, T + i)]), self.clk())
+
+    def test_failed_pushes_count_toward_the_cap(self):
+        fp = self.make()
+        fp.post = lambda t, m: (self.order.append(("push", t)), "error: HTTP 500 from https://ntfy.sh")[1]
+        for i in range(25):
+            self.swap(fp, i, buy=i % 2 == 0)
+            self.clk.t += 1
+        st = [r["push"] for r in FP.read_rows(self.dir / FP.CALLS)]
+        self.assertEqual(sum(x.startswith("error") for x in st), C.ALERT_CAP)
+        self.assertEqual(st[C.ALERT_CAP:], ["capped"] * (25 - C.ALERT_CAP))
+
+    def test_an_ntfy_429_stops_pushes_for_15_minutes(self):
+        fp = self.make()
+        tries = []
+        fp.post = lambda t, m: (tries.append(self.clk()), "error: HTTP 429 from https://ntfy.sh")[1]
+        self.swap(fp, 0)
+        self.clk.t += 60
+        self.swap(fp, 1, buy=False)
+        self.assertEqual(len(tries), 1)
+        self.assertEqual(FP.read_rows(self.dir / FP.CALLS)[1]["push"], "ntfy_backoff")
+        self.clk.t += FP.NTFY_BACKOFF_S
+        self.swap(fp, 2)
+        self.assertEqual(len(tries), 2)
+
+    def test_no_helius_call_while_the_follower_is_rate_limited(self):
+        busy = [True]
+        fp = self.make()
+        fp.busy = lambda: busy[0]
+        fp.symbol = lambda m: (self.order.append("getAsset"), "TST")[1]
+        self.assertEqual(fp.on_notification(W1, note(SIG, ["Program log: Instruction: Swap"]), T), [])   # other venue: skipped
+        rows = self.swap(fp, 3)                                         # pump.fun from logs: still called, no RPC
+        self.assertEqual(len(rows), 1)
+        self.clk.t += FP.DROP_CHECK_S + 1
+        fp.check_dropped()
+        self.assertNotIn("getTransaction", self.order)
+        self.assertNotIn("getAsset", self.order)
+        self.assertNotIn("getSignatureStatuses", self.order)
+        self.assertEqual(len(fp.pending), 1)                            # asked later, not dropped
+        busy[0] = False
+        fp.check_dropped()
+        self.assertIn("getSignatureStatuses", self.order)
+
+    def test_a_non_pump_swap_costs_at_most_three_transaction_reads(self):
+        self.assertLessEqual(FP.FAST_TX_WAIT_S / FP.FAST_TX_EVERY + 1, 4)
+
+
 class PaperUnchanged(unittest.TestCase):
     """The same swaps and prices, once with the fast path writing its calls in the same folder and once without: every
     paper file is byte for byte the same."""
