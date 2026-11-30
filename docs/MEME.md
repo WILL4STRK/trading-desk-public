@@ -989,7 +989,9 @@ about 20 minutes late. Every `[COPY]` push also failed (ntfy.sh 429).
 At the earlier rates about 62 C1 and 30 random swaps would have been missed in that time. So **about 268 C1 and 186
 random** swaps were lost to the Helius 429s. The follower did not log each 429, so this is an estimate by rate, not a
 per-swap count. These are infrastructure losses, not rule changes. Like every missed swap (19.1 item 8) they are never
-filled in later, and C1 and its random controls lost the same window. The fast path stays off until its fix (PR #54)
+filled in later, and C1 and its random controls lost the same window. The restart without the fast path (18:58:46)
+drew more 429s while the follower caught up; by 19:08 another 25 C1 swaps (63 detections) and 23 random swaps
+(46) were missed. Last 429 at 19:06:55 UTC. From 19:08 the C1 p90 lag was 1.6 s with no misses. The fast path stays off until its fix (PR #54)
 is merged, re-pinned and has run one hour with C1's detection lag p90 at or under 10 s and no swap missed after a
 Helius 429. A guard in the follower pauses it on either breach.
 
