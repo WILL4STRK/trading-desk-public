@@ -406,7 +406,7 @@ def main(argv=None):
     rep["helius_credits"] = cr.fx.h.credits
     text = json.dumps(rep, indent=2)
     if a.report:
-        Path(a.report).write_text(text + "\n", encoding="utf-8")
+        write_json(a.report, rep)                         # temp file + replace
     print(text)
 
 

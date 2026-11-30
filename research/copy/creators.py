@@ -129,8 +129,10 @@ def read_ledger(path=None):
 
 def append_ledger(path, row):
     """One line, atomically: old bytes + the line to a temp file, fsync, os.replace. A mint already in the ledger is not
-    written again (returns False)."""
-    p = Path(path or LEDGER)
+    written again (returns False). The path is always given: LEDGER is the readers' default only, never a write target."""
+    if not path:
+        raise ValueError("append_ledger needs an explicit path")
+    p = Path(path)
     if any(r["mint"] == row["mint"] for r in read_ledger(p)):
         return False
     try:
