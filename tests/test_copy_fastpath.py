@@ -197,11 +197,15 @@ class PaperUnchanged(unittest.TestCase):
     """The same swaps and prices, once with the fast path writing its calls in the same folder and once without: every
     paper file is byte for byte the same."""
 
-    def run_engine(self, home, fast):
+    def run_engine(self, home, fast, sent=None):
         clk = Clock(T)
         prices = lambda ms: {m: {"px": 1.0, "liq": 100000.0, "native": 0.01, "pool": POOL, "symbol": "TST", "t": clk()} for m in ms}
         rs = {W1: [{"arm": "C1", "tag": "C1-07", "cluster": None, "stats": {"runners": 6}, "start": T - 3600}]}
-        e = F.Engine(home, rs, prices, lambda m: [], alerter=None, clock=clk)
+        alerter = None
+        if sent is not None:
+            alerter = lambda st, lg: F.Alerter(st, lg, settings=lambda: ("https://ntfy.test", "topic"),
+                                               post=lambda srv, b: sent.append(b), clock=clk)
+        e = F.Engine(home, rs, prices, lambda m: [], alerter=alerter, clock=clk)
         fp = None
         if fast:
             fp = FP.FastPath(home, rs, lambda m, p: None, lambda t, m: "sent", prices, lambda refresh=False: 200.0,
@@ -238,6 +242,20 @@ class PaperUnchanged(unittest.TestCase):
             self.assertEqual(plain, fast)
             self.assertEqual(len(FP.read_rows(b / FP.CALLS)), 2)
             self.assertFalse((b / FP.DROPS).exists())                       # both landed: no follow-up
+        finally:
+            shutil.rmtree(a, ignore_errors=True)
+            shutil.rmtree(b, ignore_errors=True)
+
+    def test_the_paper_engine_sends_no_push_19_6(self):
+        """C1's phone alerts come from the fast path only: with an ntfy topic set, the engine posts nothing, and its fills
+        are the same as with no alerter at all."""
+        a, b = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
+        try:
+            sent = []
+            plain, withtopic = self.run_engine(a, False), self.run_engine(b, False, sent)
+            self.assertEqual(sent, [])
+            self.assertEqual(plain, withtopic)
+            self.assertFalse((b / "alerts.jsonl").exists() and (b / "alerts.jsonl").read_bytes())
         finally:
             shutil.rmtree(a, ignore_errors=True)
             shutil.rmtree(b, ignore_errors=True)

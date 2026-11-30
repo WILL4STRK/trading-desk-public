@@ -5,7 +5,8 @@ wallets over a read-only Helius log subscription, parses their swaps, and books 
     python research/copy/follow.py status    counts from state.json
     python research/copy/follow.py run --fast-alerts   also the alert-only fast path (research/copy/fastpath.py): a second
                                              subscription at "processed" that pushes calls and writes calls.jsonl. It never
-                                             touches the paper engine; fills are the same with it or without it.
+                                             touches the paper engine; fills are the same with it or without it. It is
+                                             the only source of C1's phone alerts (19.6); the paper engine pushes nothing.
     python research/copy/follow.py calls     the fast path's latency: median and p90 of t_push - t_chain
 
 Logs (append-only JSONL, one unique id per line, so a restart never duplicates a line) in C:\\Trading\\research\\copy\\:
@@ -32,7 +33,6 @@ POSITION_EVERY = 30.0
 SETTINGS_EVERY = 3600.0
 PING_EVERY = 30.0
 SEEN_KEEP = 20000
-ALERT_ARMS = ("C1", "C1S")
 
 
 # ---- the frozen lists -> who we follow ---------------------------------------------------------------------------------------
@@ -135,18 +135,9 @@ def sol_price(http=C.http_json, clock=time.time):
 
 # ---- alerts -----------------------------------------------------------------------------------------------------------------
 
-def alert_text(role, side, symbol, mint, pool):
-    """(title, message). C1-S tags carry cluster IDs only; nothing here can hold a caller's name."""
-    title = "[PAPER COPY] %s %s %s" % (role["tag"], side.upper(), symbol)
-    st = role.get("stats") or {}
-    bits = ", ".join("%s %s" % (k, st[k]) for k in sorted(st))
-    links = ["https://dexscreener.com/solana/%s" % (pool or mint), "https://solscan.io/token/%s" % mint,
-             "https://rugcheck.xyz/tokens/%s" % mint]
-    return title, "%s\nDev stats: %s\n%s\n%s" % (title, bits or "none", "\n".join(links), C.ALERT_DISCLAIMER)
-
-
 class Alerter:
-    """ntfy pushes, at most 20 in any hour (the sent times live in state, so a restart keeps the cap)."""
+    """The desk's ntfy settings (server and topic) for the fast path's pushes (fastpath.py, 19.6). The engine itself no longer
+    pushes anything. send() is kept for the cap tests: at most 20 in any hour (the sent times live in state)."""
 
     def __init__(self, state, log, settings=C.ntfy_settings, post=None, clock=time.time):
         self.state, self.log, self.settings, self.clock = state, log, settings, clock
@@ -252,11 +243,7 @@ class Engine:
         if missed:
             self.count("missed")
             return
-        for r in roles:
-            if self.alerter and r["arm"] in ALERT_ARMS:
-                info = self.prices([s["mint"]]).get(s["mint"]) or {}
-                title, msg = alert_text(r, s["side"], info.get("symbol") or s["mint"][:6], s["mint"], info.get("pool"))
-                self.alerter.send("%s:%s:alert" % (eid, r["arm"]), title, msg)
+        for r in roles:                                 # no push here: C1's phone alerts come from the fast path only (19.6)
             if s["side"] == "buy":
                 self.plan_buy(s, r, t_det)
             else:
