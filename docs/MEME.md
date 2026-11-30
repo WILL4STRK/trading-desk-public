@@ -885,6 +885,82 @@ signature, at most **3,000** pages of 1,000 per address and window, keeps succes
 T19, and fetches each with `getTransaction`. A window cut by the page cap is counted as truncated. Once refused, the fallback is used for the
 rest of the run. Nothing else changes.
 
+### 19.3 Data-fetch note, 2026-11-24 (no rule change; no wallet list, P&L or score had been computed)
+
+C1 discovery stopped at its first Helius transaction fetch: Solana now has version-1 transactions, and asking with
+`maxSupportedTransactionVersion: 0` is refused (-32015). Version 0 had also made the first `getTransactionsForAddress` call fail, which the
+code took for "the plan refuses it" and so switched to the section 19.2 fallback. Fix: every request asks for version 1, and the fallback is used
+only when the method itself is unavailable. GeckoTerminal candles (all 993 coins, 102 runners by the section 19.A rule) are kept; no transaction
+was cached and no early buyer, exclusion or score was computed before the stop. Nothing in sections 19 to 19.2 changes.
+"Unavailable" means the error contains `-32601`, `method not found` or `not available on your plan`, nothing broader.
+Three real version-1 buys (PumpSwap, pump.fun curve, Raydium LaunchLab; tests/fixtures/helius_v1) are read by the C1 and C2
+parsers with the same signer, mint, token and SOL amounts, block time and slot as Helius's own enhanced parse. In the ~1,850
+version-1 transactions searched, the message has no `header` and no `addressTableLookups`, every account key is listed
+in the transaction itself, and meta has no `loadedAddresses`; the parsers read the jsonParsed signer flags, so this needs no change.
+
+### 19.4 C1-S closed, 2026-11-29 (no forward test; no rule in 19 to 19.3 changes)
+
+**Decision.** C1-S is closed without a frozen list. It gets no forward test. C1 is unaffected: its list was frozen in commit `3bd009d`
+(2026-11-29 12:59:27 -05:00), and its forward window runs as section 19 says.
+
+**Why.** The discovery run (`discover.py kol`, report `research/copy/DISCOVERY-C1S.md`, generated 2026-11-29 19:35:44 UTC) does not
+support a list:
+- **Credit cap.** It used the whole 19.1 budget of 300,000 Helius credits. After that, **53,750 candidates** were skipped unscored
+  (`excluded.credit_cap`). So the list depends on the order in which the run reached candidates, not on a full scan.
+- **One rule made the links.** After exclusions, **491 of 494 links** came from rule (b), lead buys. Only **1** came from rule (a), funded, and
+  **2** from rule (c), sweep. Rule (b) does not tie a wallet to the caller's money; (a) and (c) do.
+- **One cluster dominated.** Of the 493 side wallets, **338** were in cluster K30. Only 7 of the 16 main wallets that passed the exchange
+  check had any side wallet. Hundreds of wallets buying shortly before one caller fit copy-bots or a crowd that follows the same signals,
+  not side wallets of that caller.
+
+**Records.** `DISCOVERY-C1S.md` is committed as the record of the run. It holds counts only, no address, name or cluster map.
+`WALLETS-C1S.json` is **not** committed, and nothing reads it. The name-to-cluster map stays only in `C:\Trading\secrets\kol-map.json`.
+
+**A retry is a new study.** It needs its own pre-registration. It links wallets by rules (a) and (c) only, with no rule (b), and its budget
+must be big enough that no candidate is left unscored. Nothing from this run's lists is reused to choose its rules or numbers.
+
+### 19.5 C1 follower gap at the start of the forward window, 2026-11-30 (no rule change; missed swaps stay missed)
+
+**Times (UTC), from the freeze commit and the follower's run log (`C:\Trading\research\copy\runner.log`, `follow.log`).**
+
+| Span | From | To | Length |
+|---|---|---|---|
+| Forward window opens (author time of freeze commit `3bd009d`) | 2026-11-29 17:59:27 | | |
+| Follower not running (tasks not yet registered) | 2026-11-29 17:59:27 | 2026-11-30 03:51:51 | 9 h 52 min 24 s |
+| Crash loop (10 starts, each exited with 1) | 2026-11-30 03:51:51 | 2026-11-30 03:53:37 | 106 s |
+| First clean start: `start: 60 wallets, lists {'C1': '6f235c564d0d'}` | 2026-11-30 03:53:37 | | |
+
+The crash loop was caused by an untracked `WALLETS-C1S.json` left in the run clone by the C1-S discovery run. The follower loads any such file it finds and stops if the file is not frozen (`0 commits touch it; a frozen list has exactly one`). Moving the file out of the clone ended the loop. No git change was made in the clone.
+
+**Swaps that happened in the gap.** Counted read-only with Helius (`getSignaturesForAddress` plus `getTransaction`, 8,403 credits), parsed with the follower's own `parse_swaps` at `3bd009d`. These are counts only; no swap was priced or copied.
+
+| Span | C1 buys | C1 sells | C1 wallets with a swap | Random buys | Random sells | Random wallets with a swap |
+|---|---|---|---|---|---|---|
+| Not running | 2,196 | 2,302 | 23 of 30 | 1,263 | 1,208 | 23 of 30 |
+| Crash loop | 4 | 2 | 5 | 2 | 3 | 3 |
+| **Total** | **2,200** | **2,304** | | **1,265** | **1,211** | |
+
+6,375 failed transactions in the same span were skipped: a failed transaction is never a swap (19.B).
+
+**Missed swaps stay missed.** None of these swaps was seen by the follower. Section 19.1 item 8 says a wallet's back-fill starts at its newest signature on the very first start, so they are not in `events.jsonl` and are never filled in later. The C1 arm and its random controls lost the same span. The paper record begins at the first clean start, 2026-11-30 03:53:37 UTC.
+
+### 19.6 C1 phone alerts come from the fast path only, 2026-11-30 (no rule, fill or delay change)
+
+**Change.** The paper engine no longer sends the `[PAPER COPY]` push that 19.B "Alerts" describes. C1's phone alerts now come only from the
+fast path (`research/copy/fastpath.py`, started by `follow.py run --fast-alerts`). It sends one `[COPY] <tag> BUY|SELL <SYMBOL>` push per
+C1 buy or sell, at "processed", before any price lookup, with the DexScreener, Solscan and RugCheck links. A sell adds the move since the
+matching buy. A call whose transaction never lands, or fails, gets a "was dropped" follow-up. The cap stays at **20 an hour**. The random
+controls get no push, as before.
+
+**Alerts are display, never scoring.** No alert, call or `calls.jsonl` line is read by the paper engine or by any measure in 19.C and
+19.D. The paper copy still sees each swap at "confirmed" through its own subscription. It fills, waits and exits exactly as in 19.B, so
+`events.jsonl`, `fills.jsonl`, `skips.jsonl`, `closes.jsonl` and `state.json` are the same with or without the fast path (tested).
+
+**Venues.** pump.fun swaps are read straight from the "processed" logs. A swap on any other venue is pushed once its transaction can be
+read, which is at "confirmed" speed.
+
+Nothing in sections 19 to 19.4 changes.
+
 ## 20. C2: a deep scan for consistently profitable Solana wallets, two windows against luck (pre-registered 2026-11-24, before any C2 code or data)
 
 **Why.** C1 (section 19) picks wallets from about two days of desk data. C2 is the bigger successor: it looks for wallets whose own
@@ -985,82 +1061,6 @@ changes; a new list is a new study.
 The dexscreener.com ranking page of 20.A item 1 (b) is read once on 2026-11-24, before the first snapshot day, instead of on the
 first snapshot day, so the first 00:05 UTC snapshot does not wait on it. Only its list of tokens is used (as candidates); its order
 and volumes are not. Nothing else changes.
-
-### 19.3 Data-fetch note, 2026-11-24 (no rule change; no wallet list, P&L or score had been computed)
-
-C1 discovery stopped at its first Helius transaction fetch: Solana now has version-1 transactions, and asking with
-`maxSupportedTransactionVersion: 0` is refused (-32015). Version 0 had also made the first `getTransactionsForAddress` call fail, which the
-code took for "the plan refuses it" and so switched to the section 19.2 fallback. Fix: every request asks for version 1, and the fallback is used
-only when the method itself is unavailable. GeckoTerminal candles (all 993 coins, 102 runners by the section 19.A rule) are kept; no transaction
-was cached and no early buyer, exclusion or score was computed before the stop. Nothing in sections 19 to 19.2 changes.
-"Unavailable" means the error contains `-32601`, `method not found` or `not available on your plan`, nothing broader.
-Three real version-1 buys (PumpSwap, pump.fun curve, Raydium LaunchLab; tests/fixtures/helius_v1) are read by the C1 and C2
-parsers with the same signer, mint, token and SOL amounts, block time and slot as Helius's own enhanced parse. In the ~1,850
-version-1 transactions searched, the message has no `header` and no `addressTableLookups`, every account key is listed
-in the transaction itself, and meta has no `loadedAddresses`; the parsers read the jsonParsed signer flags, so this needs no change.
-
-### 19.4 C1-S closed, 2026-11-29 (no forward test; no rule in 19 to 19.3 changes)
-
-**Decision.** C1-S is closed without a frozen list. It gets no forward test. C1 is unaffected: its list was frozen in commit `3bd009d`
-(2026-11-29 12:59:27 -05:00), and its forward window runs as section 19 says.
-
-**Why.** The discovery run (`discover.py kol`, report `research/copy/DISCOVERY-C1S.md`, generated 2026-11-29 19:35:44 UTC) does not
-support a list:
-- **Credit cap.** It used the whole 19.1 budget of 300,000 Helius credits. After that, **53,750 candidates** were skipped unscored
-  (`excluded.credit_cap`). So the list depends on the order in which the run reached candidates, not on a full scan.
-- **One rule made the links.** After exclusions, **491 of 494 links** came from rule (b), lead buys. Only **1** came from rule (a), funded, and
-  **2** from rule (c), sweep. Rule (b) does not tie a wallet to the caller's money; (a) and (c) do.
-- **One cluster dominated.** Of the 493 side wallets, **338** were in cluster K30. Only 7 of the 16 main wallets that passed the exchange
-  check had any side wallet. Hundreds of wallets buying shortly before one caller fit copy-bots or a crowd that follows the same signals,
-  not side wallets of that caller.
-
-**Records.** `DISCOVERY-C1S.md` is committed as the record of the run. It holds counts only, no address, name or cluster map.
-`WALLETS-C1S.json` is **not** committed, and nothing reads it. The name-to-cluster map stays only in `C:\Trading\secrets\kol-map.json`.
-
-**A retry is a new study.** It needs its own pre-registration. It links wallets by rules (a) and (c) only, with no rule (b), and its budget
-must be big enough that no candidate is left unscored. Nothing from this run's lists is reused to choose its rules or numbers.
-
-### 19.5 C1 follower gap at the start of the forward window, 2026-11-30 (no rule change; missed swaps stay missed)
-
-**Times (UTC), from the freeze commit and the follower's run log (`C:\Trading\research\copy\runner.log`, `follow.log`).**
-
-| Span | From | To | Length |
-|---|---|---|---|
-| Forward window opens (author time of freeze commit `3bd009d`) | 2026-11-29 17:59:27 | | |
-| Follower not running (tasks not yet registered) | 2026-11-29 17:59:27 | 2026-11-30 03:51:51 | 9 h 52 min 24 s |
-| Crash loop (10 starts, each exited with 1) | 2026-11-30 03:51:51 | 2026-11-30 03:53:37 | 106 s |
-| First clean start: `start: 60 wallets, lists {'C1': '6f235c564d0d'}` | 2026-11-30 03:53:37 | | |
-
-The crash loop was caused by an untracked `WALLETS-C1S.json` left in the run clone by the C1-S discovery run. The follower loads any such file it finds and stops if the file is not frozen (`0 commits touch it; a frozen list has exactly one`). Moving the file out of the clone ended the loop. No git change was made in the clone.
-
-**Swaps that happened in the gap.** Counted read-only with Helius (`getSignaturesForAddress` plus `getTransaction`, 8,403 credits), parsed with the follower's own `parse_swaps` at `3bd009d`. These are counts only; no swap was priced or copied.
-
-| Span | C1 buys | C1 sells | C1 wallets with a swap | Random buys | Random sells | Random wallets with a swap |
-|---|---|---|---|---|---|---|
-| Not running | 2,196 | 2,302 | 23 of 30 | 1,263 | 1,208 | 23 of 30 |
-| Crash loop | 4 | 2 | 5 | 2 | 3 | 3 |
-| **Total** | **2,200** | **2,304** | | **1,265** | **1,211** | |
-
-6,375 failed transactions in the same span were skipped: a failed transaction is never a swap (19.B).
-
-**Missed swaps stay missed.** None of these swaps was seen by the follower. Section 19.1 item 8 says a wallet's back-fill starts at its newest signature on the very first start, so they are not in `events.jsonl` and are never filled in later. The C1 arm and its random controls lost the same span. The paper record begins at the first clean start, 2026-11-30 03:53:37 UTC.
-
-### 19.6 C1 phone alerts come from the fast path only, 2026-11-30 (no rule, fill or delay change)
-
-**Change.** The paper engine no longer sends the `[PAPER COPY]` push that 19.B "Alerts" describes. C1's phone alerts now come only from the
-fast path (`research/copy/fastpath.py`, started by `follow.py run --fast-alerts`). It sends one `[COPY] <tag> BUY|SELL <SYMBOL>` push per
-C1 buy or sell, at "processed", before any price lookup, with the DexScreener, Solscan and RugCheck links. A sell adds the move since the
-matching buy. A call whose transaction never lands, or fails, gets a "was dropped" follow-up. The cap stays at **20 an hour**. The random
-controls get no push, as before.
-
-**Alerts are display, never scoring.** No alert, call or `calls.jsonl` line is read by the paper engine or by any measure in 19.C and
-19.D. The paper copy still sees each swap at "confirmed" through its own subscription. It fills, waits and exits exactly as in 19.B, so
-`events.jsonl`, `fills.jsonl`, `skips.jsonl`, `closes.jsonl` and `state.json` are the same with or without the fast path (tested).
-
-**Venues.** pump.fun swaps are read straight from the "processed" logs. A swap on any other venue is pushed once its transaction can be
-read, which is at "confirmed" speed.
-
-Nothing in sections 19 to 19.4 changes.
 
 ### 20.2 Amendment, 2026-11-24 (before any snapshot and before any C2 data)
 
