@@ -453,10 +453,12 @@ class CopyCalls(unittest.TestCase):
             return {"pulled": 0, "crash": 2, "rugcheck": 0, "coins": [{"mint": SOL, "symbol": "OLD", "type": "crash"}]}
         fp = self.make(rugs)
         row = self.swap(fp)[0]
-        self.assertEqual(self.order[0], ("rugs", True))                 # local files only before the push
-        self.assertIn("Caution: creator's earlier coin crashed -90% (2)", self.order[1][1])
-        self.assertIn("OLD (crash) https://dexscreener.com/solana/" + SOL, self.order[1][1])
+        self.assertEqual(self.order[0], ("rugs", True))                 # local files only, before anything else
         self.assertEqual(row["creator_rugs"], {"pulled": 0, "crash": 2, "rugcheck": 0})
+        fp.clock.t = (int(fp.clock.t // FP.DIGEST_S) + 1) * FP.DIGEST_S + 1
+        fp.digest()
+        msg = [o for o in self.order if isinstance(o, tuple) and o[0] == "push"][0][1]
+        self.assertIn("earlier coin crashed -90% (2)", msg)            # the digest line carries the rug badge
 
     def test_an_unknown_creator_is_looked_up_after_the_push(self):
         def rugs(mint, cache_only):
@@ -464,8 +466,7 @@ class CopyCalls(unittest.TestCase):
             return None if cache_only else {"pulled": 0, "crash": 0, "rugcheck": 0, "coins": []}
         row = self.swap(self.make(rugs))[0]
         kinds = [o if isinstance(o, str) else o[0] if o[0] == "push" else o for o in self.order]
-        self.assertEqual(kinds, [("rugs", True), "push", "price", ("rugs", False)])
-        self.assertNotIn("WARNING", self.order[1][1])
+        self.assertEqual(kinds, [("rugs", True), "price", ("rugs", False)])     # no push per call; lookup after the price
         self.assertEqual(row["creator_rugs"], {"pulled": 0, "crash": 0, "rugcheck": 0})
 
     def test_no_memory_and_a_failing_memory_change_nothing_but_the_field(self):

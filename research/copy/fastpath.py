@@ -45,6 +45,10 @@ GUARD_WINDOW_S = 3600.0        # the guard looks at the last hour of C1 detectio
 GUARD_P90_S = 10.0             # C1 detection lag p90 above this pauses the fast path
 GUARD_MIN_EVENTS = 20          # fewer C1 detections than this: no lag verdict yet
 MISS_429_S = 600.0             # a missed C1 swap detected within this long after a Helius 429 counts as a 429 miss
+DIGEST_S = 900                 # one digest push per 15-minute clock slot (:00, :15, :30, :45), only with new coins
+DIGEST_MAX = 10                # coins listed in one digest
+DIGESTS = "digests.jsonl"      # one line per digest slot that had first buys (pushed or not)
+TERMINAL_URL = "http://127.0.0.1:8790/"   # the desk's Terminal (opens on this PC only)
 PAUSED = "fast-paused.json"    # present = the fast path stays off, across restarts, until a person deletes it
 BUSY_S = 60.0                  # the paper follower had a Helius 429 this recently: the fast path makes no Helius call
 NTFY_BACKOFF_S = 900.0         # after an ntfy 429, no push for 15 minutes
@@ -168,6 +172,11 @@ def _num(x):
     return ("%%.%df" % min(20, max(4, i - 1 + 3))) % x
 
 
+def _badges(counts):
+    from research.copy import creators as CR
+    return CR.badges(counts) if counts else []
+
+
 def _counts(rug):
     from research.copy import creators as CR
     return CR.counts(rug)
@@ -260,6 +269,8 @@ class FastPath:
         self.busy = busy or (lambda: False)             # True while the paper follower's Helius is rate-limited
         self.push_off_until = -1e18                     # ntfy back-off
         self.paused = None                              # set by pause(): no more calls
+        self.window = []                                # first buys since the last digest slot
+        self.next_digest = (int(self.clock() // DIGEST_S) + 1) * DIGEST_S
         self.who = {}                                   # wallet -> [role] of the alert arms
         for w, rs in roles.items():
             rs = [r for r in rs if r["arm"] in ALERT_ARMS]
@@ -318,13 +329,11 @@ class FastPath:
         if self.paused or cid in self.ids or not s["tokens"]:
             return None
         tag, mint = role["tag"], s["mint"]
-        # Push filter: only a wallet's first buy of each coin, and the sells of that position, go to the phone. Every call
-        # is still written to calls.jsonl, so the Terminal shows them all.
-        if s["side"] == "buy":
-            pushable = (tag, mint) not in self.first_buys
+        # No push per call. A wallet's first buy of each coin goes into the next 15-minute digest (digest()); every call is
+        # still written to calls.jsonl, so the Terminal shows them all.
+        first = s["side"] == "buy" and (tag, mint) not in self.first_buys
+        if first:
             self.first_buys.add((tag, mint))
-        else:
-            pushable = (tag, mint) in self.first_buys
         own = s["sol"] / s["tokens"]                    # SOL per token, the wallet's own swap
         buy = self.open_buy.get((tag, mint)) if s["side"] == "sell" else None
         since = round((own / buy["own_px_sol"] - 1) * 100, 2) if buy and buy.get("own_px_sol") else None
@@ -337,23 +346,10 @@ class FastPath:
             except Exception as e:
                 self.log("fast rugs %s: %s" % (mint[:6], C.mask(e)))
         title, msg = push_text(tag, s["side"], sym, mint, own, sol_usd, s["sol"], since, rug)
-        now = self.clock()
-        self.sent = [t for t in self.sent if now - t < 3600]
-        if not pushable:
-            status = "not_pushed"
-        elif now < self.push_off_until:
-            status = "ntfy_backoff"
-        elif len(self.sent) >= C.ALERT_CAP:
-            status = "capped"
-        else:
-            status = self.post(title, msg)
-        t_push = self.clock()
-        if status not in ("capped", "ntfy_backoff", "not_pushed"):
-            self.sent.append(t_push)                    # every attempt counts toward the cap, sent or failed
-        if "429" in str(status):
-            self.push_off_until = t_push + NTFY_BACKOFF_S
+        status = "digest" if first else "not_pushed"
+        t_push = self.clock()                           # the call's time (the latency strip: chain to call)
         q = {}
-        try:                                            # after the push: the price at t_push, for the ledger only
+        try:                                            # the price at the call, for the ledger and the digest's first price
             q = (self.prices([mint]) or {}).get(mint) or {}
         except Exception as e:
             self.log("fast price %s: %s" % (mint[:6], C.mask(e)))
@@ -368,13 +364,71 @@ class FastPath:
                "px_push": q.get("px"), "t_px": q.get("t"), "pool": q.get("pool"),
                "t_chain": s.get("ts"), "t_seen": t_seen, "t_push": t_push, "src": s["src"], "push": status,
                "title": title, "buy_id": buy["id"] if buy else None, "since_buy_pct": since,
-               "creator_rugs": _counts(rug)}
+               "creator_rugs": _counts(rug), "first_buy": first}
         append_atomic(self.calls_path, row)
+        if first:
+            self.window.append(row)
         self.ids.add(cid)
         if s["side"] == "buy":
             self.open_buy[(tag, mint)] = row
         self.pending.setdefault(sig, []).append(row)
         return row
+
+    def digest(self, now=None):
+        """At each 15-minute slot end: one push listing up to DIGEST_MAX coins first-bought by C1 wallets in the slot,
+        ranked by distinct wallets (ties by the earliest buy): "SYMBOL · N wallets · first at $x · now +y%", and the
+        Terminal link. Nothing when the slot had no first buy. Returns the digest record or None."""
+        now = self.clock() if now is None else now
+        if now < self.next_digest:
+            return None
+        lo, hi = self.next_digest - DIGEST_S, self.next_digest
+        self.next_digest = (int(now // DIGEST_S) + 1) * DIGEST_S
+        rows = [r for r in self.window if r["t_push"] < hi and r["id"] not in self.dropped]
+        self.window = [r for r in self.window if r["t_push"] >= hi]
+        if not rows or self.paused:
+            return None
+        coins = {}
+        for r in sorted(rows, key=lambda r: r["t_push"]):
+            c = coins.setdefault(r["mint"], {"mint": r["mint"], "symbol": r.get("symbol") or r["mint"][:6], "tags": [],
+                                             "first_t": r["t_push"], "first_usd": r.get("own_px_usd"),
+                                             "rugs": r.get("creator_rugs")})
+            if r["tag"] not in c["tags"]:
+                c["tags"].append(r["tag"])
+        top = sorted(coins.values(), key=lambda c: (-len(c["tags"]), c["first_t"]))[:DIGEST_MAX]
+        try:
+            px = self.prices([c["mint"] for c in top]) or {}
+        except Exception as e:
+            self.log("fast digest price: %s" % C.mask(e))
+            px = {}
+        lines = []
+        for c in top:
+            nowpx = (px.get(c["mint"]) or {}).get("px")
+            chg = "now %+.0f%%" % ((nowpx / c["first_usd"] - 1) * 100) if nowpx and c["first_usd"] else "now ?"
+            first = ("$" + _num(c["first_usd"])) if c["first_usd"] else "?"
+            n = len(c["tags"])
+            rug = " · " + "; ".join(b["text"] for b in _badges(c.get("rugs"))) if _badges(c.get("rugs")) else ""
+            lines.append("%s · %d wallet%s · first at %s · %s%s" % (c["symbol"], n, "" if n == 1 else "s", first, chg, rug))
+            c.update(now_px=nowpx, n=n)
+        title = "[COPY] %s-%s UTC · %d new coin%s" % (time.strftime("%H:%M", time.gmtime(lo)), time.strftime("%H:%M", time.gmtime(hi)),
+                                                      len(coins), "" if len(coins) == 1 else "s")
+        msg = "%s\n%s%s\nTerminal: %s\n%s" % (title, "\n".join(lines),
+                                              "\n(+%d more)" % (len(coins) - len(top)) if len(coins) > len(top) else "",
+                                              TERMINAL_URL, C.ALERT_DISCLAIMER)
+        self.sent = [t for t in self.sent if now - t < 3600]
+        if now < self.push_off_until:
+            status = "ntfy_backoff"
+        elif len(self.sent) >= C.ALERT_CAP:
+            status = "capped"
+        else:
+            status = self.post(title, msg)
+            self.sent.append(now)                       # every attempt counts toward the cap, sent or failed
+        if "429" in str(status):
+            self.push_off_until = now + NTFY_BACKOFF_S
+        rec = {"id": "digest:%d" % lo, "from": lo, "to": hi, "t": now, "coins": len(coins), "first_buys": len(rows),
+               "listed": [{"symbol": c["symbol"], "mint": c["mint"], "wallets": c["n"], "first_usd": c["first_usd"],
+                           "now_px": c["now_px"]} for c in top], "push": status, "chars": len(msg)}
+        append_atomic(self.home / DIGESTS, rec)
+        return rec
 
     def pause(self, why, now=None):
         """Turn the fast path off and record why (fast-paused.json keeps it off across restarts). One push says so."""
@@ -413,10 +467,8 @@ class FastPath:
             for r in rows:
                 if r["id"] in self.dropped:
                     continue
-                title = "[COPY] %s %s %s was dropped" % (r["tag"], r["side"].upper(), r["symbol"])
-                status = self.post(title, "%s (%s)\n%s" % (title, why, C.ALERT_DISCLAIMER))
                 append_atomic(self.drops_path, {"id": r["id"] + ":dropped", "call": r["id"], "why": why,
-                                                "t": self.clock(), "push": status})
+                                                "t": self.clock(), "push": "not_pushed"})   # the digest leaves it out
                 self.dropped.add(r["id"])
                 if r["side"] == "buy" and self.open_buy.get((r["tag"], r["mint"]), {}).get("id") == r["id"]:
                     del self.open_buy[(r["tag"], r["mint"])]
@@ -444,6 +496,10 @@ class FastPath:
                 self.check_dropped()
             except Exception as e:
                 self.log("fast drops: %s" % C.mask(e))
+            try:
+                self.digest()
+            except Exception as e:
+                self.log("fast digest: %s" % C.mask(e))
 
 
 class FastStream(threading.Thread):

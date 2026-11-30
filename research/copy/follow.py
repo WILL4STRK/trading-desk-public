@@ -610,6 +610,44 @@ def start_fast(home, h, roles, eng, log):
 
 
 RECENT_429_S = 600
+CALL_LOG_S = 3600              # after each start, every Helius call is logged for this long (helius-calls.jsonl)
+
+
+def tx_type(tx):
+    """What a getTransaction answer was, for the call log: not_found, failed, swap, token_change (token balances moved but
+    no swap was parsed) or no_token_change."""
+    if not tx:
+        return "not_found"
+    meta = tx.get("meta") or {}
+    if meta.get("err") is not None:
+        return "failed"
+    try:
+        if C.parse_swaps(tx):
+            return "swap"
+    except Exception:
+        pass
+    key = lambda b: (b.get("accountIndex"), b.get("mint"), (b.get("uiTokenAmount") or {}).get("amount"))
+    pre = sorted(map(key, meta.get("preTokenBalances") or []), key=str)
+    post = sorted(map(key, meta.get("postTokenBalances") or []), key=str)
+    return "token_change" if pre != post else "no_token_change"
+
+
+def call_logger(path, who, until, clock=time.time):
+    """on_call hook for C.Helius: one line per call until `until` (method, status, and for getTransaction the type).
+    A log only: it never changes a call, a detection or a fill."""
+    lock = threading.Lock()
+
+    def on_call(method, params, result, status):
+        now = clock()
+        if now > until:
+            return
+        row = {"t": round(now, 3), "who": who, "method": method, "status": status}
+        if method == "getTransaction" and status == "ok":
+            row["type"] = tx_type(result)
+        line = json.dumps(row) + "\n"
+        with lock, open(path, "a", encoding="utf-8") as f:
+            f.write(line)
+    return on_call
 
 
 def recent_429(*hs, now=None):
@@ -632,6 +670,8 @@ def run(home=C.HOME, fast_alerts=False):
         raise SystemExit("no frozen list to follow")
     key = C.load_key()
     h = C.Helius(key, rps=8)
+    calls_log = Path(home) / "helius-calls.jsonl"
+    h.on_call = call_logger(calls_log, "follower", time.time() + CALL_LOG_S)
     eng = Engine(home, roles, dex_prices, make_check(h), alerter=Alerter)
     for k, fz in frozen.items():
         old = eng.state.setdefault("frozen", {}).get(k)
@@ -650,6 +690,7 @@ def run(home=C.HOME, fast_alerts=False):
             log("fast path stays off: paused %s (%s); delete %s to re-arm" % (held.get("at"), held.get("why"), FPm.PAUSED))
         else:
             fast = start_fast(home, h, roles, eng, log)
+            fast[3].on_call = call_logger(calls_log, "fast", time.time() + CALL_LOG_S)
             guard = FPm.Guard(Path(home) / "events.jsonl", time.time())
     try:
         while True:
