@@ -237,5 +237,20 @@ class PassBar(Base):
         self.assertEqual(self.m.pass_bar({"all": good}, ctrl)["verdict"], "pass")
 
 
+
+class AtomicOutput(Base):
+    def test_a_failed_replace_leaves_the_old_file_whole(self):
+        from unittest import mock
+        out = self.d / "x.json"
+        self.m.write_atomic(out, "old")
+        with mock.patch.object(self.m.os, "replace", side_effect=OSError("disk")):
+            with self.assertRaises(OSError):
+                self.m.write_atomic(out, "new")
+        self.assertEqual(out.read_text(), "old")
+        self.m.write_atomic(out, "new")
+        self.assertEqual(out.read_text(), "new")
+        self.assertEqual(sorted(x.name for x in self.d.iterdir() if x.name.startswith("x.json")), ["x.json"])
+
+
 if __name__ == "__main__":
     unittest.main()

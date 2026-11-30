@@ -204,6 +204,13 @@ def simulate(trades, t0, t_dec, sol_gross, complete_t, swap_price, mode="primary
 
 # ---------- external prices (dev only, cached) ----------
 
+def write_atomic(path, text):
+    """Temp file + os.replace: a crash never leaves a torn output file."""
+    tmp = Path(str(path) + ".tmp")
+    tmp.write_text(text)
+    os.replace(tmp, path)
+
+
 def _get(url):
     req = urllib.request.Request(url, headers=UA)
     with urllib.request.urlopen(req, timeout=30) as r:
@@ -219,9 +226,7 @@ class Prices:
         self._gt_last = 0.0
 
     def save(self):
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.c, indent=0))
-        os.replace(tmp, self.path)  # atomic: a crash never leaves a torn cache
+        write_atomic(self.path, json.dumps(self.c, indent=0))  # a crash never leaves a torn cache
 
     def solusd(self, t):
         h = str(int(t // 3600 * 3600))
@@ -486,14 +491,12 @@ def main(offline=False, fill="B", side="dev"):
         rep["window_end"] = lock["window_end"]
         rep["fold_span"] = [iso(lo), iso(hi)]
         rep["pass_bar"] = {"L1": pass_bar(blocks["L1"], blocks["C0"]), "L2": pass_bar(blocks["L2"], blocks["C0-10"])}
-        (OUT / "model6-holdout-trades.json").write_text(trades_doc)
-        tmp = OUT / (HOLDOUT_OUT + ".tmp")
-        tmp.write_text(json.dumps(rep, indent=1))
-        os.replace(tmp, OUT / HOLDOUT_OUT)
+        write_atomic(OUT / "model6-holdout-trades.json", trades_doc)
+        write_atomic(OUT / HOLDOUT_OUT, json.dumps(rep, indent=1))
     else:
         sfx = "" if fill == "B" else "-fillA"
-        (OUT / ("model6-dev%s.json" % sfx)).write_text(json.dumps(rep, indent=1))
-        (OUT / ("model6-dev-trades%s.json" % sfx)).write_text(trades_doc)
+        write_atomic(OUT / ("model6-dev%s.json" % sfx), json.dumps(rep, indent=1))
+        write_atomic(OUT / ("model6-dev-trades%s.json" % sfx), trades_doc)
     print(json.dumps(rep, indent=1))
     return rep
 
