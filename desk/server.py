@@ -5,6 +5,7 @@ anything that changes data must carry the X-Desk header, which a page on
 another website cannot send without a preflight this server never grants.
 """
 import json
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -30,6 +31,7 @@ CSP = ("default-src 'self'; script-src 'self' https://plugin.jup.ag; "
        # TradingView charts are cross-origin frames: they cannot read or call this desk
        "frame-src https://www.tradingview-widget.com https://s.tradingview.com")
 
+REFILL_AUDIT = "refill-audit.jsonl"   # data/accounts/meme: one line per refill request (who, when, from where), append-only
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".woff2": "font/woff2",
          ".txt": "text/plain; charset=utf-8"}
@@ -184,11 +186,17 @@ def make_handler(desk, scheduler=None):
                         books, views = [who], []
                     else:
                         raise DeskError("account must be \"all\" or one of the memecoin accounts.")
+                    audit = {"at": time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()), "ts": time.time(), "account": who,
+                             "client": self.client_address[0] if self.client_address else None,
+                             "user_agent": (self.headers.get("User-Agent") or "")[:300]}
                     try:
                         out = {"refilled": (memeseasons.refill(books) if books else [])
                                + (memeseasons.refill_view(views) if views else [])}
                     except meme.MemeError as e:
+                        meme._append(REFILL_AUDIT, dict(audit, result="refused", error=str(e)[:300]))
                         return self._send(409, {"error": str(e)})
+                    meme._append(REFILL_AUDIT, dict(audit, result="ok",
+                                                    seasons={r["account"]: r.get("season") for r in out["refilled"]}))
                 elif path == "/api/meme/manual":           # a swap you signed in your wallet; the desk only logs it
                     try:
                         out = {"logged": memeterminal.record_manual(body)}

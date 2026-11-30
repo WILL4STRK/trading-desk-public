@@ -327,6 +327,22 @@ class RefillRoute(Route):
         code, v = self.call("/api/meme/accounts")
         self.assertEqual((code, len(v["accounts"])), (200, len(MS.book_names()) + len(MS.VIEWS)))
 
+    def test_every_refill_is_audited_append_only(self):
+        from desk import server
+        h = {"Content-Type": "application/json", "X-Desk": "1", "User-Agent": "audit-test/1"}
+        self.assertEqual(self.call("/api/meme/refill", {"sure": True, "account": "nope"}, h)[0], 400)    # not a refill: no line
+        meme._save({"account": meme._new_account(100.0)})
+        self.assertEqual(self.call("/api/meme/refill", {"sure": True, "account": "main"}, h)[0], 200)
+        path = meme.folder() / server.REFILL_AUDIT
+        first = path.read_bytes()
+        self.assertEqual(self.call("/api/meme/refill", {"sure": True, "account": "l1"}, h)[0], 200)
+        self.assertTrue(path.read_bytes().startswith(first))                                       # appended, never rewritten
+        rows = [json.loads(x) for x in path.read_bytes().splitlines()]
+        self.assertEqual([(r["account"], r["client"], r["user_agent"], r["result"]) for r in rows],
+                         [("main", "127.0.0.1", "audit-test/1", "ok"), ("l1", "127.0.0.1", "audit-test/1", "ok")])
+        self.assertEqual(rows[0]["seasons"], {"main": 1})
+        self.assertTrue(rows[0]["at"].startswith("20") and rows[1]["ts"] >= rows[0]["ts"])
+
     def test_the_page_and_api_carry_no_d1_numbers_before_the_lock(self):
         t = MS.D1_T0 + 10
         meme._save({"account": meme._new_account(100.0)})
