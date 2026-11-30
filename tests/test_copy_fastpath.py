@@ -41,6 +41,11 @@ def trade_log(mint, user, sol_lamports, tokens_raw, buy, ts):
     return "Program data: " + base64.b64encode(raw).decode()
 
 
+def coin(i):
+    """A distinct mint per i, so the push filter (first buy of each coin) lets every buy through."""
+    return FP._b58(bytes([200 + i % 50]) + bytes(range(1, 32)))
+
+
 def note(sig, logs, err=None):
     return {"signature": sig, "err": err, "logs": ["Program %s invoke [1]" % FP.PUMP] + logs}
 
@@ -142,7 +147,7 @@ class Alerts(Home):
     def test_cap_20_an_hour(self):
         fp = self.make()
         for i in range(22):
-            fp.on_notification(W1, note("%d" % i + "6" * 86, [trade_log(MINT, W1, 10**9, 10**12, True, T)]), T)
+            fp.on_notification(W1, note("%d" % i + "6" * 86, [trade_log(coin(i), W1, 10**9, 10**12, True, T)]), T)
         rows = FP.read_rows(self.dir / FP.CALLS)
         self.assertEqual(sum(r["push"] == "sent" for r in rows), 20)
         self.assertEqual(sum(r["push"] == "capped" for r in rows), 2)
@@ -197,15 +202,15 @@ class Throttle(Home):
     """The paper follower comes first: failed pushes count toward the cap, an ntfy 429 stops pushes for 15 minutes, and
     while Helius is rate-limiting the follower the fast path makes no Helius call at all (2026-11-30 incident)."""
 
-    def swap(self, fp, i, buy=True):
+    def swap(self, fp, i, buy=True, mint=None):
         sig = ("%d" % (i % 10)) * 87
-        return fp.on_notification(W1, note(sig + str(i), [trade_log(MINT, W1, 10**9, 10**12, buy, T + i)]), self.clk())
+        return fp.on_notification(W1, note(sig + str(i), [trade_log(mint or coin(i), W1, 10**9, 10**12, buy, T + i)]), self.clk())
 
     def test_failed_pushes_count_toward_the_cap(self):
         fp = self.make()
         fp.post = lambda t, m: (self.order.append(("push", t)), "error: HTTP 500 from https://ntfy.sh")[1]
         for i in range(25):
-            self.swap(fp, i, buy=i % 2 == 0)
+            self.swap(fp, i)
             self.clk.t += 1
         st = [r["push"] for r in FP.read_rows(self.dir / FP.CALLS)]
         self.assertEqual(sum(x.startswith("error") for x in st), C.ALERT_CAP)
@@ -217,7 +222,7 @@ class Throttle(Home):
         fp.post = lambda t, m: (tries.append(self.clk()), "error: HTTP 429 from https://ntfy.sh")[1]
         self.swap(fp, 0)
         self.clk.t += 60
-        self.swap(fp, 1, buy=False)
+        self.swap(fp, 0, buy=False, mint=coin(0))                      # the sell of that position: pushable, held back
         self.assertEqual(len(tries), 1)
         self.assertEqual(FP.read_rows(self.dir / FP.CALLS)[1]["push"], "ntfy_backoff")
         self.clk.t += FP.NTFY_BACKOFF_S
@@ -244,6 +249,75 @@ class Throttle(Home):
 
     def test_a_non_pump_swap_costs_at_most_three_transaction_reads(self):
         self.assertLessEqual(FP.FAST_TX_WAIT_S / FP.FAST_TX_EVERY + 1, 4)
+
+
+class PushFilter(Throttle):
+    def test_only_the_first_buy_of_a_coin_and_that_positions_sells_are_pushed(self):
+        fp = self.make()
+        a, b = coin(1), coin(2)
+        self.swap(fp, 1, mint=a)                     # first buy of a: pushed
+        self.swap(fp, 2, mint=a)                     # second buy of a: shown, not pushed
+        self.swap(fp, 3, buy=False, mint=a)          # sell of a's position: pushed
+        self.swap(fp, 4, buy=False, mint=b)          # a sell of b with no buy seen: not pushed
+        self.swap(fp, 5, mint=b)                     # first buy of b: pushed
+        st = [(r["side"], r["push"]) for r in FP.read_rows(self.dir / FP.CALLS)]
+        self.assertEqual(st, [("buy", "sent"), ("buy", "not_pushed"), ("sell", "sent"), ("sell", "not_pushed"), ("buy", "sent")])
+        self.assertEqual(len(fp.sent), 3)            # held-back calls never count toward the cap
+        again = self.make()                          # a restart remembers the first buys from the ledger
+        self.swap(again, 6, mint=a)
+        self.assertEqual(FP.read_rows(self.dir / FP.CALLS)[-1]["push"], "not_pushed")
+
+
+class GuardAndPause(Home):
+    def events(self, rows):
+        with open(self.dir / "events.jsonl", "ab") as f:
+            for r in rows:
+                f.write((json.dumps(r) + "\n").encode())
+
+    def ev(self, t, lag, missed=False, roles=("C1",)):
+        return {"t_det": t, "lag": lag, "missed": missed, "roles": list(roles)}
+
+    def test_lag_p90_over_10_s_pauses(self):
+        self.events([self.ev(T - 10, 1.0)] * 5)                        # before the guard started: ignored
+        g = FP.Guard(self.dir / "events.jsonl", T)
+        self.events([self.ev(T + i, 2.0) for i in range(19)])
+        g.feed()
+        self.assertIsNone(g.check([], now=T + 60))                     # fine
+        self.events([self.ev(T + 100 + i, 30.0) for i in range(2)] + [self.ev(T + 200, 50.0, roles=("random",))])
+        g.feed()
+        self.assertIsNone(g.check([], now=T + 300))                    # 21 C1 detections, 2 slow: p90 still 2.0 s
+        self.events([self.ev(T + 300 + i, 30.0) for i in range(10)])
+        g.feed()
+        why = g.check([], now=T + 400)
+        self.assertIn("p90 30.0 s", why)
+
+    def test_too_few_detections_give_no_lag_verdict(self):
+        g = FP.Guard(self.dir / "events.jsonl", T)
+        self.events([self.ev(T + i, 99.0) for i in range(FP.GUARD_MIN_EVENTS - 1)])
+        g.feed()
+        self.assertIsNone(g.check([], now=T + 100))
+
+    def test_a_miss_after_a_helius_429_pauses_and_a_half_line_waits(self):
+        g = FP.Guard(self.dir / "events.jsonl", T)
+        self.events([self.ev(T + 10, 130.0, missed=True)])
+        with open(self.dir / "events.jsonl", "ab") as f:
+            f.write(b'{"t_det": ')                                     # still being written
+        g.feed()
+        self.assertIsNone(g.check([T - 2000], now=T + 20))             # the 429 was long before
+        self.assertIn("1 C1 swap missed after a Helius 429", g.check([T + 5], now=T + 20))
+
+    def test_pause_turns_it_off_keeps_it_off_and_pushes_once(self):
+        fp = self.make()
+        self.assertIsNone(FP.paused_since(self.dir))
+        self.assertEqual(fp.pause("C1 detection lag p90 43.0 s"), "sent")
+        self.assertIsNone(fp.pause("again"))
+        pushes = [o[1] for o in self.order if isinstance(o, tuple)]
+        self.assertEqual(pushes, ["[DUET] fast path paused"])
+        self.assertEqual(FP.paused_since(self.dir)["why"], "C1 detection lag p90 43.0 s")
+        self.assertEqual(self.swap_after(fp), [])                     # no more calls
+
+    def swap_after(self, fp):
+        return fp.on_notification(W1, note(SIG, [trade_log(coin(9), W1, 10**9, 10**12, True, T)]), T)
 
 
 class PaperUnchanged(unittest.TestCase):

@@ -973,6 +973,31 @@ read, which is at "confirmed" speed.
 
 Nothing in sections 19 to 19.4 changes.
 
+### 19.7 Fast-path damage, 2026-11-30 (no rule change; the missed swaps stay missed)
+
+The fast path (19.6) ran with the follower from **2026-11-30 17:10:46 UTC** (re-pin to `5464ce2`) until about **18:58:30
+UTC** (last call 18:58:30, last detection 18:58:21; the follower was restarted without it at 18:58:46). Its Helius
+calls, mostly `getTransaction` polled every 0.25 s for swaps not on pump.fun, pushed the account over its rate limit.
+The follower's own reads were then refused (HTTP 429) every 1 to 2 s, and from about 18:10 to 18:55 its detections ran
+about 20 minutes late. Every `[COPY]` push also failed (ntfy.sh 429).
+
+| Arm | Detections before (03:53:37 to 17:10:46) | p90 lag | Missed | Detections during the fast path | p90 lag | Missed |
+|---|---|---|---|---|---|---|
+| C1 | 4,212 | 2.3 s | 256 (6.1 %) | 1,019 | 1,074.8 s | **330 (32.4 %)** |
+| Random | 2,056 | 1.7 s | 102 (5.0 %) | 605 | 1,160.4 s | **216 (35.7 %)** |
+
+At the earlier rates about 62 C1 and 30 random swaps would have been missed in that time. So **about 268 C1 and 186
+random** swaps were lost to the Helius 429s. The follower did not log each 429, so this is an estimate by rate, not a
+per-swap count. These are infrastructure losses, not rule changes. Like every missed swap (19.1 item 8) they are never
+filled in later, and C1 and its random controls lost the same window. The fast path stays off until its fix (PR #54)
+is merged, re-pinned and has run one hour with C1's detection lag p90 at or under 10 s and no swap missed after a
+Helius 429. A guard in the follower pauses it on either breach.
+
+**Pushes (display only).** From PR #54 the phone gets only a wallet's **first buy of each coin** and the sells of
+that position. Every call is still written to `calls.jsonl` and shown in the Terminal.
+
+Nothing in sections 19 to 19.6 changes.
+
 ## 20. C2: a deep scan for consistently profitable Solana wallets, two windows against luck (pre-registered 2026-11-24, before any C2 code or data)
 
 **Why.** C1 (section 19) picks wallets from about two days of desk data. C2 is the bigger successor: it looks for wallets whose own

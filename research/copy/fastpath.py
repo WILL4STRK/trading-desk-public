@@ -41,6 +41,11 @@ TRADE_MIN = 129                                                  # through the v
 TOKEN_DECIMALS = 6                                               # every pump.fun mint
 FAST_TX_WAIT_S = 6.0           # a non-pump.fun swap: at most 3 getTransaction tries, 2 s apart (was 40 in 10 s)
 FAST_TX_EVERY = 2.0
+GUARD_WINDOW_S = 3600.0        # the guard looks at the last hour of C1 detections (or since the fast path started)
+GUARD_P90_S = 10.0             # C1 detection lag p90 above this pauses the fast path
+GUARD_MIN_EVENTS = 20          # fewer C1 detections than this: no lag verdict yet
+MISS_429_S = 600.0             # a missed C1 swap detected within this long after a Helius 429 counts as a 429 miss
+PAUSED = "fast-paused.json"    # present = the fast path stays off, across restarts, until a person deletes it
 BUSY_S = 60.0                  # the paper follower had a Helius 429 this recently: the fast path makes no Helius call
 NTFY_BACKOFF_S = 900.0         # after an ntfy 429, no push for 15 minutes
 DROP_CHECK_S = 90.0
@@ -182,6 +187,62 @@ def push_text(tag, side, symbol, mint, own_sol_px, sol_usd, sol, since_buy=None,
     return title, "%s\n%s%s\n%s" % (title, warn, "\n".join(links), C.ALERT_DISCLAIMER)
 
 
+# ---- the guard: the paper follower's health decides whether the fast path may run -----------------------------------------
+
+def paused_since(home):
+    """The pause record ({ts, why}) when the fast path is paused, else None."""
+    try:
+        v = json.loads((Path(home) / PAUSED).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return v if isinstance(v, dict) else {"why": "unreadable pause file"}
+
+
+class Guard:
+    """Reads the paper follower's events.jsonl as it grows and answers whether the fast path must pause: C1's detection
+    lag p90 over the last hour (only since the fast path started) above GUARD_P90_S, with at least GUARD_MIN_EVENTS
+    detections, or any C1 swap marked missed within MISS_429_S after a Helius 429."""
+
+    def __init__(self, events_path, since, clock=time.time):
+        self.path, self.since, self.clock = Path(events_path), since, clock
+        self.offset, self.rows = 0, []
+        try:
+            self.offset = self.path.stat().st_size         # only detections from now on
+        except OSError:
+            pass
+
+    def feed(self):
+        try:
+            with open(self.path, "rb") as f:
+                f.seek(self.offset)
+                data = f.read()
+        except OSError:
+            return
+        end = data.rfind(b"\n") + 1                       # a half-written last line waits for the next read
+        self.offset += end
+        for ln in data[:end].splitlines():
+            try:
+                r = json.loads(ln.decode("utf-8"))
+            except (ValueError, UnicodeDecodeError):
+                continue
+            if isinstance(r, dict) and "C1" in (r.get("roles") or []) and isinstance(r.get("t_det"), (int, float)):
+                self.rows.append((r["t_det"], r.get("lag"), bool(r.get("missed"))))
+
+    def check(self, r429, now=None):
+        now = self.clock() if now is None else now
+        lo = max(self.since, now - GUARD_WINDOW_S)
+        self.rows = [x for x in self.rows if x[0] >= lo]
+        lags = sorted(x[1] for x in self.rows if isinstance(x[1], (int, float)))
+        if len(lags) >= GUARD_MIN_EVENTS:
+            p90 = lags[min(len(lags) - 1, int(len(lags) * 0.9))]
+            if p90 > GUARD_P90_S:
+                return "C1 detection lag p90 %.1f s over %d detections (limit %.0f s)" % (p90, len(lags), GUARD_P90_S)
+        hits = [x for x in self.rows if x[2] and any(0 <= x[0] - t <= MISS_429_S for t in r429)]
+        if hits:
+            return "%d C1 swap%s missed after a Helius 429" % (len(hits), "" if len(hits) == 1 else "s")
+        return None
+
+
 # ---- the fast path ---------------------------------------------------------------------------------------------------------
 
 class FastPath:
@@ -198,6 +259,7 @@ class FastPath:
         self.rugs = rugs                                # rugs(mint, cache_only) -> mark or None (creators.call_marks)
         self.busy = busy or (lambda: False)             # True while the paper follower's Helius is rate-limited
         self.push_off_until = -1e18                     # ntfy back-off
+        self.paused = None                              # set by pause(): no more calls
         self.who = {}                                   # wallet -> [role] of the alert arms
         for w, rs in roles.items():
             rs = [r for r in rs if r["arm"] in ALERT_ARMS]
@@ -211,6 +273,7 @@ class FastPath:
                 self.open_buy[(r["tag"], r["mint"])] = r
         self.sent = [r["t_push"] for r in rows if r.get("push") == "sent"]
         self.dropped = {r["call"] for r in read_rows(self.drops_path)}
+        self.first_buys = {(r["tag"], r["mint"]) for r in rows if r["side"] == "buy"}   # push filter (see call())
         self.pending = {}                               # sig -> [call row] awaiting the confirmed pipeline
         self.q = queue.Queue()
 
@@ -252,9 +315,16 @@ class FastPath:
 
     def call(self, role, wallet, sig, s, t_seen):
         cid = "%s:%s:%s:%s" % (sig, wallet, role["arm"], s["side"])
-        if cid in self.ids or not s["tokens"]:
+        if self.paused or cid in self.ids or not s["tokens"]:
             return None
         tag, mint = role["tag"], s["mint"]
+        # Push filter: only a wallet's first buy of each coin, and the sells of that position, go to the phone. Every call
+        # is still written to calls.jsonl, so the Terminal shows them all.
+        if s["side"] == "buy":
+            pushable = (tag, mint) not in self.first_buys
+            self.first_buys.add((tag, mint))
+        else:
+            pushable = (tag, mint) in self.first_buys
         own = s["sol"] / s["tokens"]                    # SOL per token, the wallet's own swap
         buy = self.open_buy.get((tag, mint)) if s["side"] == "sell" else None
         since = round((own / buy["own_px_sol"] - 1) * 100, 2) if buy and buy.get("own_px_sol") else None
@@ -269,14 +339,16 @@ class FastPath:
         title, msg = push_text(tag, s["side"], sym, mint, own, sol_usd, s["sol"], since, rug)
         now = self.clock()
         self.sent = [t for t in self.sent if now - t < 3600]
-        if now < self.push_off_until:
+        if not pushable:
+            status = "not_pushed"
+        elif now < self.push_off_until:
             status = "ntfy_backoff"
         elif len(self.sent) >= C.ALERT_CAP:
             status = "capped"
         else:
             status = self.post(title, msg)
         t_push = self.clock()
-        if status not in ("capped", "ntfy_backoff"):
+        if status not in ("capped", "ntfy_backoff", "not_pushed"):
             self.sent.append(t_push)                    # every attempt counts toward the cap, sent or failed
         if "429" in str(status):
             self.push_off_until = t_push + NTFY_BACKOFF_S
@@ -303,6 +375,19 @@ class FastPath:
             self.open_buy[(tag, mint)] = row
         self.pending.setdefault(sig, []).append(row)
         return row
+
+    def pause(self, why, now=None):
+        """Turn the fast path off and record why (fast-paused.json keeps it off across restarts). One push says so."""
+        if self.paused:
+            return None
+        now = self.clock() if now is None else now
+        self.paused = {"ts": now, "at": time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(now)), "why": why}
+        C.atomic_write(self.home / PAUSED, json.dumps(self.paused))
+        title = "[DUET] fast path paused"
+        status = self.post(title, "%s\n%s\nThe paper follower keeps running. Delete %s to re-arm.\n%s"
+                           % (title, why, PAUSED, C.ALERT_DISCLAIMER))
+        self.log("fast path paused: %s (push: %s)" % (why, status))
+        return status
 
     # -- dropped follow-ups
     def check_dropped(self, now=None):

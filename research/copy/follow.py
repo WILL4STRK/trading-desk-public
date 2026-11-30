@@ -642,7 +642,15 @@ def run(home=C.HOME, fast_alerts=False):
     q = queue.Queue()
     st = Stream(h.wss, roles, q, log)
     st.start()
-    fast = start_fast(home, h, roles, eng, log) if fast_alerts else None
+    fast, guard, guard_at = None, None, 0.0
+    if fast_alerts:
+        from research.copy import fastpath as FPm
+        held = FPm.paused_since(home)
+        if held:
+            log("fast path stays off: paused %s (%s); delete %s to re-arm" % (held.get("at"), held.get("why"), FPm.PAUSED))
+        else:
+            fast = start_fast(home, h, roles, eng, log)
+            guard = FPm.Guard(Path(home) / "events.jsonl", time.time())
     try:
         while True:
             try:
@@ -658,6 +666,15 @@ def run(home=C.HOME, fast_alerts=False):
             eng.tick()
             eng.state["credits"] = h.credits
             eng.state["helius_429"] = recent_429(h, fast[3] if fast else None)
+            if guard and time.time() - guard_at >= 60:      # the paper follower first: a breach turns the fast path off
+                guard_at = time.time()
+                guard.feed()
+                why = guard.check(list(h.r429) + list(fast[3].r429))
+                if why:
+                    fast[0].pause(why)
+                    fast[1].stop.set()
+                    fast[2].set()
+                    guard = None
             eng.save()
     finally:
         st.stop.set()
