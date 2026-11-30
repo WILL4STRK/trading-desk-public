@@ -33,19 +33,44 @@ ALERT_ARMS = ("C1", "C1S")
 
 # ---- the frozen lists -> who we follow ---------------------------------------------------------------------------------------
 
-def load_roles(c1_path=None, c1s_path=None, check=C.frozen_check):
-    """{address: [role]} with role = {arm, tag, cluster, stats, start}. Each list must pass the frozen check; its forward
-    window starts at its freeze commit. C1 and its random control are followed only if discovery said C1 started."""
+CONFIG = C.HERE / "follow-config.json"           # {"lists": ["C1"]}: the frozen lists this follower follows, nothing else
+LIST_FILES = {"C1": "WALLETS-C1.json", "C1S": "WALLETS-C1S.json"}
+
+
+def load_config(path=None):
+    """The list names in follow-config.json. Only these are loaded: a WALLETS-*.json that happens to sit in the folder is
+    never read. An unknown name, an empty list or a missing file stops the follower."""
+    p = Path(path or CONFIG)
+    try:
+        names = json.loads(p.read_text(encoding="utf-8")).get("lists")
+    except (OSError, ValueError, AttributeError) as e:
+        raise SystemExit("cannot read %s: %s" % (p.name, e))
+    if not isinstance(names, list) or not names or any(n not in LIST_FILES for n in names) or len(set(names)) != len(names):
+        raise SystemExit("%s must name one or more of %s" % (p.name, sorted(LIST_FILES)))
+    return names
+
+
+def load_roles(lists=("C1",), paths=None, check=C.frozen_check):
+    """wallet -> roles from the named frozen lists only. paths: {name: path} overrides (tests). A named list that is
+    missing stops the follower: it never follows less than its config says without saying so."""
+    paths = dict(paths or {})
+    for n in lists:
+        if n not in LIST_FILES:
+            raise SystemExit("unknown list %r" % n)
+        p = Path(paths.get(n) or C.HERE / LIST_FILES[n])
+        if not p.exists():
+            raise SystemExit("%s is named in the follower's config but missing" % p.name)
+        paths[n] = p
     roles, frozen = {}, {}
-    c1_path = Path(c1_path or C.HERE / "WALLETS-C1.json")
-    c1s_path = Path(c1s_path or C.HERE / "WALLETS-C1S.json")
+    c1_path = paths.get("C1") if "C1" in lists else None
+    c1s_path = paths.get("C1S") if "C1S" in lists else None
 
     def add(w, arm, start, cluster=None):
         stats = {k: w.get(k) for k in ("runners", "early_buys", "swaps_per_day", "realized_sol", "win_share", "rules",
                                        "lead_mints", "lead_median_s") if w.get(k) is not None}
         roles.setdefault(w["address"], []).append({"arm": arm, "tag": w["tag"], "cluster": cluster, "stats": stats,
                                                    "start": start})
-    if c1_path.exists():
+    if c1_path:
         fz = check(c1_path)
         frozen["C1"] = fz
         doc = json.loads(c1_path.read_text(encoding="utf-8"))
@@ -54,7 +79,7 @@ def load_roles(c1_path=None, c1s_path=None, check=C.frozen_check):
                 add(w, "C1", fz["start"])
             for w in doc.get("random") or []:
                 add(w, "random", fz["start"])
-    if c1s_path.exists():
+    if c1s_path:
         fz = check(c1s_path)
         frozen["C1S"] = fz
         doc = json.loads(c1s_path.read_text(encoding="utf-8"))
@@ -565,7 +590,7 @@ def run(home=C.HOME):
     def log(msg):
         with open(logf, "a", encoding="utf-8") as f:
             f.write("%s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()), C.mask(msg)))
-    roles, frozen = load_roles()
+    roles, frozen = load_roles(load_config())
     if not roles:
         raise SystemExit("no frozen list to follow")
     key = C.load_key()

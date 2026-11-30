@@ -275,10 +275,37 @@ class Frozen(TempHome):
     def test_load_roles_uses_freeze_commit_time(self):
         p = self.freeze("WALLETS-C1S.json", {"sides": [{"address": W1, "tag": "K03-side-1", "cluster": "K03"}],
                                              "mains": [{"address": W2, "tag": "K03-main", "cluster": "K03"}]})
-        roles, fz = F.load_roles(self.dir / "none.json", p, check=lambda x: C.frozen_check(x, repo=self.dir))
+        roles, fz = F.load_roles(["C1S"], {"C1S": p}, check=lambda x: C.frozen_check(x, repo=self.dir))
         self.assertEqual(roles[W1][0]["arm"], "C1S")
         self.assertEqual(roles[W2][0]["arm"], "main")
         self.assertEqual(roles[W1][0]["start"], fz["C1S"]["start"])
+
+    def test_only_the_lists_named_in_the_config_are_loaded(self):
+        c1 = self.freeze("WALLETS-C1.json", {"started": True, "c1": [{"address": W1, "tag": "C1-01"}], "random": []})
+        stray = self.dir / "WALLETS-C1S.json"                       # never committed: a run's leftover
+        stray.write_text(json.dumps({"sides": [{"address": W2, "tag": "K01-side-1", "cluster": "K01"}]}), encoding="utf-8")
+        seen = []
+        check = lambda x: (seen.append(Path(x).name), C.frozen_check(x, repo=self.dir))[1]
+        roles, fz = F.load_roles(["C1"], {"C1": c1, "C1S": stray}, check=check)
+        self.assertEqual(seen, ["WALLETS-C1.json"])                 # the stray file is not even opened
+        self.assertEqual(set(roles), {W1})
+        self.assertEqual(set(fz), {"C1"})
+
+    def test_a_named_list_that_is_missing_stops_the_follower(self):
+        with self.assertRaises(SystemExit):
+            F.load_roles(["C1"], {"C1": self.dir / "none.json"})
+        with self.assertRaises(SystemExit):
+            F.load_roles(["C9"])
+
+    def test_config(self):
+        cfg = self.dir / "follow-config.json"
+        for bad in ("", "[]", '{"lists": []}', '{"lists": ["C1", "C1"]}', '{"lists": ["WALLETS-*.json"]}'):
+            cfg.write_text(bad, encoding="utf-8")
+            with self.assertRaises(SystemExit):
+                F.load_config(cfg)
+        cfg.write_text('{"lists": ["C1"]}', encoding="utf-8")
+        self.assertEqual(F.load_config(cfg), ["C1"])
+        self.assertEqual(F.load_config(), ["C1"])                   # the committed config: C1 only
 
 
 # ---- the paper engine --------------------------------------------------------------------------------------------------------
