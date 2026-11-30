@@ -264,6 +264,7 @@ class Digest(Home):
         self.assertEqual(lines[1], "S%s · 2 wallets · first at $0.0002000 · now +50%%" % b[:3])
         self.assertEqual(lines[2], "S%s · 1 wallet · first at $0.0002000 · now +0%%" % a[:3])
         self.assertIn("Terminal: http://127.0.0.1:8790/", lines)
+        self.assertIn("Top coin: https://dexscreener.com/solana/" + b, lines)     # b has the most wallets
         self.assertEqual((rec["coins"], rec["first_buys"], rec["push"]), (2, 3, "sent"))
         self.assertIsNone(fp.digest())                                  # nothing new in the next slot: no push
         self.clk.t += FP.DIGEST_S

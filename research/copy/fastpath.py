@@ -411,9 +411,10 @@ class FastPath:
             c.update(now_px=nowpx, n=n)
         title = "[COPY] %s-%s UTC · %d new coin%s" % (time.strftime("%H:%M", time.gmtime(lo)), time.strftime("%H:%M", time.gmtime(hi)),
                                                       len(coins), "" if len(coins) == 1 else "s")
-        msg = "%s\n%s%s\nTerminal: %s\n%s" % (title, "\n".join(lines),
-                                              "\n(+%d more)" % (len(coins) - len(top)) if len(coins) > len(top) else "",
-                                              TERMINAL_URL, C.ALERT_DISCLAIMER)
+        dex = "https://dexscreener.com/solana/%s" % top[0]["mint"]      # the top coin, opens on the phone
+        msg = "%s\n%s%s\nTop coin: %s\nTerminal: %s\n%s" % (title, "\n".join(lines),
+                                                            "\n(+%d more)" % (len(coins) - len(top)) if len(coins) > len(top) else "",
+                                                            dex, TERMINAL_URL, C.ALERT_DISCLAIMER)
         self.sent = [t for t in self.sent if now - t < 3600]
         if now < self.push_off_until:
             status = "ntfy_backoff"
