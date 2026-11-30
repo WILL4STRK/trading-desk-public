@@ -3,6 +3,11 @@ wallets over a read-only Helius log subscription, parses their swaps, and books 
 
     python research/copy/follow.py run       the long-running process (one at a time: an OS lock on state\\follow.lock)
     python research/copy/follow.py status    counts from state.json
+    python research/copy/follow.py run --fast-alerts   also the alert-only fast path (research/copy/fastpath.py): a second
+                                             subscription at "processed" that pushes calls and writes calls.jsonl. It never
+                                             touches the paper engine; fills are the same with it or without it. It is
+                                             the only source of C1's phone alerts (19.6); the paper engine pushes nothing.
+    python research/copy/follow.py calls     the fast path's latency: median and p90 of t_push - t_chain
 
 Logs (append-only JSONL, one unique id per line, so a restart never duplicates a line) in C:\\Trading\\research\\copy\\:
 events.jsonl (every followed-wallet swap, its detection lag, missed or not), fills.jsonl (paper legs), skips.jsonl,
@@ -28,7 +33,6 @@ POSITION_EVERY = 30.0
 SETTINGS_EVERY = 3600.0
 PING_EVERY = 30.0
 SEEN_KEEP = 20000
-ALERT_ARMS = ("C1", "C1S")
 
 
 # ---- the frozen lists -> who we follow ---------------------------------------------------------------------------------------
@@ -156,18 +160,9 @@ def sol_price(http=C.http_json, clock=time.time):
 
 # ---- alerts -----------------------------------------------------------------------------------------------------------------
 
-def alert_text(role, side, symbol, mint, pool):
-    """(title, message). C1-S tags carry cluster IDs only; nothing here can hold a caller's name."""
-    title = "[PAPER COPY] %s %s %s" % (role["tag"], side.upper(), symbol)
-    st = role.get("stats") or {}
-    bits = ", ".join("%s %s" % (k, st[k]) for k in sorted(st))
-    links = ["https://dexscreener.com/solana/%s" % (pool or mint), "https://solscan.io/token/%s" % mint,
-             "https://rugcheck.xyz/tokens/%s" % mint]
-    return title, "%s\nDev stats: %s\n%s\n%s" % (title, bits or "none", "\n".join(links), C.ALERT_DISCLAIMER)
-
-
 class Alerter:
-    """ntfy pushes, at most 20 in any hour (the sent times live in state, so a restart keeps the cap)."""
+    """The desk's ntfy settings (server and topic) for the fast path's pushes (fastpath.py, 19.6). The engine itself no longer
+    pushes anything. send() is kept for the cap tests: at most 20 in any hour (the sent times live in state)."""
 
     def __init__(self, state, log, settings=C.ntfy_settings, post=None, clock=time.time):
         self.state, self.log, self.settings, self.clock = state, log, settings, clock
@@ -273,11 +268,7 @@ class Engine:
         if missed:
             self.count("missed")
             return
-        for r in roles:
-            if self.alerter and r["arm"] in ALERT_ARMS:
-                info = self.prices([s["mint"]]).get(s["mint"]) or {}
-                title, msg = alert_text(r, s["side"], info.get("symbol") or s["mint"][:6], s["mint"], info.get("pool"))
-                self.alerter.send("%s:%s:alert" % (eid, r["arm"]), title, msg)
+        for r in roles:                                 # no push here: C1's phone alerts come from the fast path only (19.6)
             if s["side"] == "buy":
                 self.plan_buy(s, r, t_det)
             else:
@@ -582,7 +573,40 @@ def refuse_live_folder():
         raise SystemExit("follow.py never runs from the live desk folder")
 
 
-def run(home=C.HOME):
+def cached_sol_usd(refresh=False):
+    """SOL/USD for the fast path: the value already in memory; refresh=True (worker thread, off the alert path) renews it."""
+    if refresh:
+        sol_price()
+    return _SOL["v"]
+
+
+def start_fast(home, h, roles, eng, log):
+    from research.copy import fastpath as F
+    fh = C.Helius(C.load_key(), rps=2)                 # its own pacer: 8 + 2 stays within 10 RPC calls/s
+
+    def post(title, message):
+        a = eng.alerter
+        if a is None:
+            return "no_alerter"
+        a.refresh()
+        if not a.topic:
+            return "no_topic"
+        try:
+            a.post(a.server, {"topic": a.topic, "title": title, "message": message, "tags": ["zap"]})
+            return "sent"
+        except Exception as e:
+            return "error: %s" % C.mask(e)
+    fast = F.FastPath(home, roles, fh.rpc, post, dex_prices, cached_sol_usd, F.symbol_lookup(fh.url, {}),
+                      lambda sig: sig in eng.state["seen"], log)
+    stop = threading.Event()
+    threading.Thread(target=fast.worker, args=(stop,), daemon=True).start()
+    st = F.FastStream(fh.wss, fast, log)
+    st.start()
+    log("fast path: %d wallets at processed" % len(fast.who))
+    return fast, st, stop
+
+
+def run(home=C.HOME, fast_alerts=False):
     refuse_live_folder()
     lock = take_lock(home)
     logf = Path(home) / "follow.log"
@@ -605,6 +629,7 @@ def run(home=C.HOME):
     q = queue.Queue()
     st = Stream(h.wss, roles, q, log)
     st.start()
+    fast = start_fast(home, h, roles, eng, log) if fast_alerts else None
     try:
         while True:
             try:
@@ -622,6 +647,9 @@ def run(home=C.HOME):
             eng.save()
     finally:
         st.stop.set()
+        if fast:
+            fast[1].stop.set()
+            fast[2].set()
         lock.close()
 
 
@@ -633,11 +661,23 @@ def status(home=C.HOME):
                       "pending": len(s.get("pending") or []), "credits": s.get("credits")}, indent=1))
 
 
+def calls(home=C.HOME):
+    from research.copy import fastpath as F
+    rows = F.read_rows(Path(home) / F.CALLS)
+    print(json.dumps({"calls": len(rows), "all": F.latency(rows), "last_50": F.latency(rows, 50)}, indent=1))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=["run", "status"])
+    ap.add_argument("what", choices=["run", "status", "calls"])
+    ap.add_argument("--fast-alerts", action="store_true")
     a = ap.parse_args(argv)
-    run() if a.what == "run" else status()
+    if a.what == "run":
+        run(fast_alerts=a.fast_alerts)
+    elif a.what == "calls":
+        calls()
+    else:
+        status()
 
 
 if __name__ == "__main__":

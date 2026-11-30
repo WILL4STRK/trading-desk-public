@@ -621,8 +621,7 @@ class Names(TempHome):
                      alerter=lambda st, lg: F.Alerter(st, lg, settings=lambda: ("https://ntfy.test", "topic"),
                                                       post=lambda s, b: sent.append(b), clock=clk))
         e.on_tx(tx("b", T + 99, W1), t_det=T + 100)
-        self.assertEqual(sent[0]["title"], "[PAPER COPY] K01-side-1 BUY TST")
-        self.assertIn(C.ALERT_DISCLAIMER, sent[0]["message"])
+        self.assertEqual(sent, [])                       # 19.6: the paper engine pushes nothing; alerts come from the fast path
         for p in (self.dir / "home").iterdir():
             for n in self.NAMES:
                 self.assertNotIn(n, p.read_text(encoding="utf-8"))

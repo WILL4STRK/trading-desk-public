@@ -1020,6 +1020,23 @@ support a list:
 **A retry is a new study.** It needs its own pre-registration. It links wallets by rules (a) and (c) only, with no rule (b), and its budget
 must be big enough that no candidate is left unscored. Nothing from this run's lists is reused to choose its rules or numbers.
 
+### 19.6 C1 phone alerts come from the fast path only, 2026-11-30 (no rule, fill or delay change)
+
+**Change.** The paper engine no longer sends the `[PAPER COPY]` push that 19.B "Alerts" describes. C1's phone alerts now come only from the
+fast path (`research/copy/fastpath.py`, started by `follow.py run --fast-alerts`). It sends one `[COPY] <tag> BUY|SELL <SYMBOL>` push per
+C1 buy or sell, at "processed", before any price lookup, with the DexScreener, Solscan and RugCheck links. A sell adds the move since the
+matching buy. A call whose transaction never lands, or fails, gets a "was dropped" follow-up. The cap stays at **20 an hour**. The random
+controls get no push, as before.
+
+**Alerts are display, never scoring.** No alert, call or `calls.jsonl` line is read by the paper engine or by any measure in 19.C and
+19.D. The paper copy still sees each swap at "confirmed" through its own subscription. It fills, waits and exits exactly as in 19.B, so
+`events.jsonl`, `fills.jsonl`, `skips.jsonl`, `closes.jsonl` and `state.json` are the same with or without the fast path (tested).
+
+**Venues.** pump.fun swaps are read straight from the "processed" logs. A swap on any other venue is pushed once its transaction can be
+read, which is at "confirmed" speed.
+
+Nothing in sections 19 to 19.4 changes.
+
 ### 20.2 Amendment, 2026-11-24 (before any snapshot and before any C2 data)
 
 **What exists before this amendment.** No C2 snapshot, buyer list, wallet history, swap, price or P&L exists or has been read. The only

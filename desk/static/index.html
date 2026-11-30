@@ -660,6 +660,7 @@ details.disc summary:hover{background:oklch(1 0 0 / .04)}
 /* bottom tabs */
 .tx-body{overflow:auto;flex:1;min-height:0;padding:0 4px}
 .tx-table{width:100%;border-collapse:collapse;font-size:12px}
+.cc{margin-top:12px;padding:0} .cc-row{cursor:pointer} .cc-row:hover,.cc-row.sel{background:var(--sep)} .cc-cbox{height:320px;position:relative} #cc-chart{position:absolute;inset:0}
 .tx-table th,.tx-table td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--sep);white-space:nowrap}
 .tx-table th{color:var(--label2);font-weight:600;position:sticky;top:0;background:var(--card)}
 .tx-bar{display:none}
@@ -966,6 +967,13 @@ details.disc summary:hover{background:oklch(1 0 0 / .04)}
           <p class="foot-note" style="margin:4px 9px 8px">Your swaps: from Jupiter's success message, with the coin's failed checks and the desk's price then. Amounts in base units (SOL: lamports).</p>
         </section>
       </div>
+      <section class="card cc" id="cc" aria-label="Copy calls">
+        <div class="tx-head"><b>Copy calls</b><small class="foot-note">C1 followed wallets, pushed at "processed". Paper only: no swap here.</small><span class="sp"></span><small id="cc-lat" class="num"></small><small id="cc-status" role="status"></small></div>
+        <div class="tx-body" id="cc-list"><div class="empty"><b>Loading…</b></div></div>
+        <div class="cc-cwrap" hidden><div class="tx-head"><b id="cc-csym">–</b><span class="sp"></span><button class="tx-btn" id="cc-close" type="button">Close chart</button></div>
+          <div class="tx-cbox cc-cbox"><div id="cc-chart" role="img" aria-label="Candles for the call's coin, with a mark at each call's price and time."></div><div id="cc-cmsg">Pick a call</div></div></div>
+        <p class="foot-note" style="margin:4px 9px 8px">Price at call: the followed wallet's own swap price. Since then: an open BUY's DexScreener price now; a SELL's move from its BUY call. C1 paper: the section 19 paper copy of that BUY. Callers often sell into followers.</p>
+      </section>
       <nav class="tx-bar" id="tx-bar" aria-label="Terminal panes"><button class="tx-btn" data-tpane="list" aria-selected="true">List</button><button class="tx-btn" data-tpane="chart" aria-selected="false">Chart</button><button class="tx-btn" data-tpane="swap" aria-selected="false">Swap</button></nav>
     </section>
 
@@ -993,5 +1001,6 @@ details.disc summary:hover{background:oklch(1 0 0 / .04)}
 <script src="/vendor/lightweight-charts-4.2.3.js"></script>
 <script src="/app.js"></script>
 <script src="/terminal.js"></script>
+<script src="/copycalls.js"></script>
 </body>
 </html>

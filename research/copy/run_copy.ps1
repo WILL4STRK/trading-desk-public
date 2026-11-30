@@ -83,7 +83,7 @@ try {
     $head = (& git -C $repo rev-parse --short HEAD)
     while ($true) {
         Add-Content $runLog ("{0} runner: start follower at {1}" -f (Stamp), $head)
-        & py -3.13 -X utf8 (Join-Path $repo 'research\copy\follow.py') run *>> $outLog
+        & py -3.13 -X utf8 (Join-Path $repo 'research\copy\follow.py') run --fast-alerts *>> $outLog
         Add-Content $runLog ("{0} runner: follower exited with {1}; restart in 10 s" -f (Stamp), $LASTEXITCODE)
         Start-Sleep -Seconds 10
     }

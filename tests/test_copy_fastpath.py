@@ -1,0 +1,406 @@
+"""C1 fast alert path (research/copy/fastpath.py) and the Terminal's Copy calls panel (desk/memecopy.py,
+desk/static/copycalls.js): the push goes out before any price lookup; a processed-then-dropped transaction sends the
+follow-up; calls.jsonl is append-only and atomic; BUY and SELL calls pair up; the endpoint and page cope with missing
+files; and the paper fills are byte-identical with and without the fast path. Synthetic data in temp folders; no network."""
+import base64
+import json
+import os
+import shutil
+import struct
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from research.copy import common as C
+from research.copy import fastpath as FP
+from research.copy import follow as F
+
+T = C.T19 + 10 * 86400
+W1 = FP._b58(bytes(range(1, 33)))
+W2 = FP._b58(bytes(range(40, 72)))
+MINT = FP._b58(bytes(range(100, 132)))
+POOL = FP._b58(bytes(range(150, 182)))
+SIG = "5" * 87
+SIG2 = "4" * 87
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def b58decode(s):
+    n = 0
+    for ch in s:
+        n = n * 58 + "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz".index(ch)
+    raw = n.to_bytes((n.bit_length() + 7) // 8, "big")
+    return b"\0" * (len(s) - len(s.lstrip("1"))) + raw
+
+
+def trade_log(mint, user, sol_lamports, tokens_raw, buy, ts):
+    raw = (FP.TRADE_DISC + b58decode(mint) + struct.pack("<QQ", sol_lamports, tokens_raw) + bytes([1 if buy else 0])
+           + b58decode(user) + struct.pack("<qQQQQ", ts, 1, 1, 1, 1))
+    return "Program data: " + base64.b64encode(raw).decode()
+
+
+def note(sig, logs, err=None):
+    return {"signature": sig, "err": err, "logs": ["Program %s invoke [1]" % FP.PUMP] + logs}
+
+
+def roles():
+    return {W1: [{"arm": "C1", "tag": "C1-07", "cluster": None, "stats": {}, "start": T - 3600}],
+            W2: [{"arm": "random", "tag": "R-01", "cluster": None, "stats": {}, "start": T - 3600}]}
+
+
+class Clock:
+    def __init__(self, t):
+        self.t = t
+
+    def __call__(self):
+        return self.t
+
+
+class Home(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp(prefix="fastpath-"))
+        self.order = []
+        self.clk = Clock(T)
+        self.statuses = {}
+
+    def tearDown(self):
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def make(self, landed=lambda s: False):
+        def rpc(method, params):
+            self.order.append(method)
+            if method == "getSignatureStatuses":
+                return {"value": [self.statuses.get(params[0][0])]}
+            return None
+
+        def post(title, msg):
+            self.order.append(("push", title))
+            self.clk.t += 0.2
+            return "sent"
+
+        def prices(mints):
+            self.order.append("price")
+            return {m: {"px": 0.0002, "pool": POOL, "symbol": "TST", "t": self.clk()} for m in mints}
+
+        def sol_usd(refresh=False):
+            self.order.append("sol_refresh" if refresh else "sol_cached")
+            return 200.0
+        return FP.FastPath(self.dir, roles(), rpc, post, prices, sol_usd, lambda m: "TST", landed, lambda m: None, clock=self.clk)
+
+
+class Alerts(Home):
+    def test_the_push_goes_out_before_any_price_lookup(self):
+        fp = self.make()
+        rows = fp.on_notification(W1, note(SIG, [trade_log(MINT, W1, 1_000_000_000, 1_000_000_000_000, True, T - 1)]), T)
+        self.assertEqual(len(rows), 1)
+        pushes = [i for i, o in enumerate(self.order) if isinstance(o, tuple)]
+        self.assertEqual(len(pushes), 1)
+        self.assertLess(pushes[0], self.order.index("price"))
+        self.assertNotIn("sol_refresh", self.order[:pushes[0]])         # SOL/USD from memory only, never fetched first
+        self.assertNotIn("getTransaction", self.order)                   # pump.fun logs: no RPC before the push
+        title = self.order[pushes[0]][1]
+        # 1 SOL for 1,000,000 tokens = 0.000001 SOL each, $0.0002 at $200
+        self.assertEqual(title, "[COPY] C1-07 BUY TST at $0.0002000 · 1.00 SOL")
+        r = rows[0]
+        self.assertEqual((r["t_chain"], r["t_seen"]), (T - 1, T))
+        self.assertAlmostEqual(r["t_push"], T + 0.2)
+        self.assertEqual(r["px_push"], 0.0002)
+
+    def test_controls_and_failed_transactions_get_no_call(self):
+        fp = self.make()
+        self.assertEqual(fp.on_notification(W2, note(SIG, [trade_log(MINT, W2, 10**9, 10**12, True, T)]), T), [])
+        self.assertEqual(fp.on_notification(W1, note(SIG, [trade_log(MINT, W1, 10**9, 10**12, True, T)], err={"x": 1}), T), [])
+        self.assertFalse((self.dir / FP.CALLS).exists())
+
+    def test_other_venues_fall_back_to_the_transaction(self):
+        fp = self.make()
+        tx = {"slot": 1, "blockTime": T - 2, "meta": {"err": None, "preBalances": [5e9], "postBalances": [4e9],
+              "preTokenBalances": [], "postTokenBalances": [{"accountIndex": 1, "mint": MINT, "owner": W1,
+                                                              "uiTokenAmount": {"amount": "1000000000", "decimals": 6}}]},
+              "transaction": {"signatures": [SIG], "message": {"accountKeys": [{"pubkey": W1, "signer": True}]}}}
+        fp.rpc = lambda m, p: (self.order.append(m), tx)[1]
+        rows = fp.on_notification(W1, note(SIG, ["Program log: Instruction: Swap"]), T)
+        self.assertEqual(rows[0]["src"], "tx")
+        self.assertEqual(rows[0]["t_chain"], T - 2)
+        self.assertLess(self.order.index("getTransaction"), self.order.index("price"))
+
+    def test_buy_and_sell_calls_pair_up(self):
+        fp = self.make()
+        fp.on_notification(W1, note(SIG, [trade_log(MINT, W1, 10**9, 10**12, True, T)]), T)
+        rows = fp.on_notification(W1, note(SIG2, [trade_log(MINT, W1, 15 * 10**8, 10**12, False, T + 60)]), T + 60)
+        sell = rows[0]
+        buy = FP.read_rows(self.dir / FP.CALLS)[0]
+        self.assertEqual(sell["buy_id"], buy["id"])
+        self.assertEqual(sell["since_buy_pct"], 50.0)
+        self.assertIn("since buy: +50.0%", sell["title"])
+        self.assertTrue(sell["title"].startswith("[COPY] C1-07 SELL TST at $0.0003000"))
+        fresh = self.make()                                              # a restart pairs from the ledger
+        self.assertEqual(fresh.open_buy[("C1-07", MINT)]["id"], buy["id"])
+
+    def test_cap_20_an_hour(self):
+        fp = self.make()
+        for i in range(22):
+            fp.on_notification(W1, note("%d" % i + "6" * 86, [trade_log(MINT, W1, 10**9, 10**12, True, T)]), T)
+        rows = FP.read_rows(self.dir / FP.CALLS)
+        self.assertEqual(sum(r["push"] == "sent" for r in rows), 20)
+        self.assertEqual(sum(r["push"] == "capped" for r in rows), 2)
+
+
+class Dropped(Home):
+    def test_processed_then_dropped_sends_the_follow_up(self):
+        fp = self.make()
+        fp.on_notification(W1, note(SIG, [trade_log(MINT, W1, 10**9, 10**12, True, T)]), T)
+        fp.check_dropped(now=T + 10)                                     # too early: nothing asked
+        self.assertNotIn("getSignatureStatuses", self.order)
+        fp.check_dropped(now=T + FP.DROP_CHECK_S + 1)                    # never landed: the chain has no status
+        titles = [o[1] for o in self.order if isinstance(o, tuple)]
+        self.assertEqual(titles[-1], "[COPY] C1-07 BUY TST was dropped")
+        d = FP.read_rows(self.dir / FP.DROPS)
+        self.assertEqual((d[0]["why"], d[0]["call"]), ("never landed", FP.read_rows(self.dir / FP.CALLS)[0]["id"]))
+        self.assertNotIn(("C1-07", MINT), fp.open_buy)
+
+    def test_a_failed_transaction_is_dropped_and_a_landed_one_is_not(self):
+        fp = self.make(landed=lambda s: s == SIG2)
+        self.statuses[SIG] = {"err": {"InstructionError": [0, "x"]}, "confirmationStatus": "confirmed"}
+        fp.on_notification(W1, note(SIG, [trade_log(MINT, W1, 10**9, 10**12, True, T)]), T)
+        fp.on_notification(W1, note(SIG2, [trade_log(MINT, W1, 10**9, 10**12, False, T)]), T)
+        fp.check_dropped(now=T + FP.DROP_CHECK_S + 1)
+        d = FP.read_rows(self.dir / FP.DROPS)
+        self.assertEqual([x["why"] for x in d], ["failed"])
+        self.assertEqual(self.order.count("getSignatureStatuses"), 1)    # the landed one was never asked about
+
+
+class Ledger(Home):
+    def test_append_only_and_atomic(self):
+        p = self.dir / FP.CALLS
+        self.assertTrue(FP.append_atomic(p, {"id": "a", "x": 1}))
+        first = p.read_bytes()
+        self.assertTrue(FP.append_atomic(p, {"id": "b", "x": 2}))
+        self.assertTrue(p.read_bytes().startswith(first))
+        self.assertFalse(FP.append_atomic(p, {"id": "a", "x": 9}))       # an id is written once
+        self.assertEqual([r["id"] for r in FP.read_rows(p)], ["a", "b"])
+        before = p.read_bytes()
+        with mock.patch.object(FP.os, "replace", side_effect=OSError("disk")):
+            with self.assertRaises(OSError):
+                FP.append_atomic(p, {"id": "c"})
+        self.assertEqual(p.read_bytes(), before)                          # a failed swap leaves the old file whole
+
+    def test_latency_median_and_p90(self):
+        rows = [{"t_chain": 100, "t_push": 100 + d} for d in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10)]
+        self.assertEqual(FP.latency(rows), {"n": 10, "median_s": 5.5, "p90_s": 10})
+        self.assertEqual(FP.latency([]), {"n": 0, "median_s": None, "p90_s": None})
+
+
+class PaperUnchanged(unittest.TestCase):
+    """The same swaps and prices, once with the fast path writing its calls in the same folder and once without: every
+    paper file is byte for byte the same."""
+
+    def run_engine(self, home, fast, sent=None):
+        clk = Clock(T)
+        prices = lambda ms: {m: {"px": 1.0, "liq": 100000.0, "native": 0.01, "pool": POOL, "symbol": "TST", "t": clk()} for m in ms}
+        rs = {W1: [{"arm": "C1", "tag": "C1-07", "cluster": None, "stats": {"runners": 6}, "start": T - 3600}]}
+        alerter = None
+        if sent is not None:
+            alerter = lambda st, lg: F.Alerter(st, lg, settings=lambda: ("https://ntfy.test", "topic"),
+                                               post=lambda srv, b: sent.append(b), clock=clk)
+        e = F.Engine(home, rs, prices, lambda m: [], alerter=alerter, clock=clk)
+        fp = None
+        if fast:
+            fp = FP.FastPath(home, rs, lambda m, p: None, lambda t, m: "sent", prices, lambda refresh=False: 200.0,
+                             lambda m: "TST", lambda s: s in e.state["seen"], lambda m: None, clock=clk)
+
+        def swap(sig, ts, tok, lam, buy):
+            if fp:
+                fp.on_notification(W1, note(sig, [trade_log(MINT, W1, abs(int(lam[1] - lam[0])), int(abs(tok[1] - tok[0]) * 1e6), buy, ts)]), clk())
+            tx = {"slot": 1, "blockTime": ts, "meta": {"err": None, "preBalances": [int(lam[0]), 0], "postBalances": [int(lam[1]), 0],
+                  "preTokenBalances": [{"accountIndex": 1, "mint": MINT, "owner": W1, "uiTokenAmount": {"amount": str(int(tok[0] * 1e6)), "decimals": 6}}] if tok[0] else [],
+                  "postTokenBalances": [{"accountIndex": 1, "mint": MINT, "owner": W1, "uiTokenAmount": {"amount": str(int(tok[1] * 1e6)), "decimals": 6}}] if tok[1] else []},
+                  "transaction": {"signatures": [sig], "message": {"accountKeys": [{"pubkey": W1, "signer": True}, {"pubkey": "TokAcct", "signer": False}]}}}
+            e.on_tx(tx, clk())
+        clk.t = T + 1
+        swap(SIG, T, (0, 1000), (5e9, 4e9), True)
+        clk.t = T + 5
+        e.tick()
+        e.save()
+        clk.t = T + 100
+        swap(SIG2, T + 99, (1000, 0), (4e9, 5.2e9), False)
+        clk.t = T + 104
+        e.tick()
+        if fp:
+            fp.check_dropped(now=T + 1000)
+        e.save()
+        return {n: (Path(home) / n).read_bytes() for n in ("events.jsonl", "fills.jsonl", "closes.jsonl", "state.json")
+                if (Path(home) / n).exists()}
+
+    def test_fills_identical_with_and_without_the_fast_path(self):
+        a, b = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
+        try:
+            plain, fast = self.run_engine(a, False), self.run_engine(b, True)
+            self.assertEqual(set(plain), {"events.jsonl", "fills.jsonl", "closes.jsonl", "state.json"})
+            self.assertEqual(plain, fast)
+            self.assertEqual(len(FP.read_rows(b / FP.CALLS)), 2)
+            self.assertFalse((b / FP.DROPS).exists())                       # both landed: no follow-up
+        finally:
+            shutil.rmtree(a, ignore_errors=True)
+            shutil.rmtree(b, ignore_errors=True)
+
+    def test_the_paper_engine_sends_no_push_19_6(self):
+        """C1's phone alerts come from the fast path only: with an ntfy topic set, the engine posts nothing, and its fills
+        are the same as with no alerter at all."""
+        a, b = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
+        try:
+            sent = []
+            plain, withtopic = self.run_engine(a, False), self.run_engine(b, False, sent)
+            self.assertEqual(sent, [])
+            self.assertEqual(plain, withtopic)
+            self.assertFalse((b / "alerts.jsonl").exists() and (b / "alerts.jsonl").read_bytes())
+        finally:
+            shutil.rmtree(a, ignore_errors=True)
+            shutil.rmtree(b, ignore_errors=True)
+
+
+# ---- the desk side ---------------------------------------------------------------------------------------------------------
+
+from desk import memecopy as MC  # noqa: E402
+
+
+class Endpoint(Home):
+    def write(self, name, rows):
+        (self.dir / name).write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+
+    def test_missing_files_give_an_empty_view(self):
+        v = MC.view(home=self.dir / "nothing", fetch=lambda u: self.fail("no fetch without calls"))
+        self.assertEqual((v["calls"], v["latency"]["n"], v["files"]), ([], 0, False))
+        with self.assertRaises(MC.CopyError):
+            MC.chart("0" * 16, home=self.dir / "nothing", fetch=lambda u: {})
+
+    def test_calls_paper_results_and_no_wallet_or_signature(self):
+        fp = self.make()
+        fp.on_notification(W1, note(SIG, [trade_log(MINT, W1, 10**9, 10**12, True, T)]), T)
+        fp.on_notification(W1, note(SIG2, [trade_log(MINT, W1, 2 * 10**9, 10**12, False, T + 60)]), T + 60)
+        buy_id = SIG + ":" + W1 + ":C1:buy"
+        self.write("closes.jsonl", [{"id": buy_id, "net_pct": 61.5, "why": "mirror"}])
+        self.write("state.json", [])
+        (self.dir / "state.json").write_text(json.dumps({"mint_checks": {MINT: {"why": ["freeze authority is enabled"]}}}))
+        v = MC.view(home=self.dir, fetch=lambda u: self.fail("no open BUY: no price fetch"), now=T + 120)
+        sell, buy = v["calls"]
+        self.assertEqual((sell["side"], buy["side"]), ("sell", "buy"))
+        self.assertEqual(sell["move_pct"], 100.0)
+        self.assertEqual(sell["paper"], {"status": "closed", "net_pct": 61.5, "why": "mirror"})
+        self.assertFalse(buy["open"])
+        self.assertEqual(buy["cant_sell"], ["freeze authority is enabled"])
+        text = json.dumps(v)
+        self.assertNotIn(W1, text)                                       # no wallet address and no signature leave the desk
+        self.assertNotIn(SIG, text)
+        self.assertNotIn(SIG2, text)
+        self.assertEqual(sell["buy_id"], buy["id"])
+        self.assertEqual(v["latency"]["n"], 2)
+
+    def test_open_buy_shows_now_price(self):
+        fp = self.make()
+        fp.on_notification(W1, note(SIG, [trade_log(MINT, W1, 10**9, 10**12, True, T)]), T)
+        MC._px.update(at=-1e18)
+        pairs = [{"baseToken": {"address": MINT}, "liquidity": {"usd": 5000}, "priceUsd": "0.0003"}]
+        v = MC.view(home=self.dir, fetch=lambda u: pairs, now=T + 30)
+        c = v["calls"][0]
+        self.assertTrue(c["open"])
+        self.assertEqual((c["now_px"], c["since_call_pct"]), (0.0003, 50.0))
+
+    def test_chart_takes_mint_and_pool_from_the_call_only(self):
+        fp = self.make()
+        rows = fp.on_notification(W1, note(SIG, [trade_log(MINT, W1, 10**9, 10**12, True, T)]), T)
+        seen = []
+        cid = MC.view(home=self.dir, fetch=lambda u: [], now=T)["calls"][0]["id"]
+        d = MC.chart(cid, home=self.dir, fetch=lambda u: (seen.append(u), {"data": {"attributes": {"ohlcv_list": [[T - 300, 1, 1, 1, 1, 1]]}}})[1])
+        self.assertIn("/pools/%s/" % POOL, seen[0])
+        self.assertEqual([m["side"] for m in d["marks"]], ["buy"])
+        self.assertNotIn(W1, json.dumps(d))
+        for bad in ("../x", "<script>", rows[0]["id"], "0" * 15):
+            with self.assertRaises(MC.CopyError):
+                MC.chart(bad, home=self.dir, fetch=lambda u: {})
+
+
+def node(code):
+    js = "const P = require(%s);\n%s" % (json.dumps(str(ROOT / "desk" / "static" / "copycalls.js")), code)
+    return subprocess.run(["node", "-e", js], capture_output=True, text=True, encoding="utf-8", timeout=30, check=True).stdout
+
+
+EVIL = "<img src=x onerror=alert(1)>"
+
+
+@unittest.skipUnless(shutil.which("node"), "Node is not installed")
+class Page(unittest.TestCase):
+    def test_missing_file_and_no_calls(self):
+        out = json.loads(node("process.stdout.write(JSON.stringify([P.tableHtml(null), P.tableHtml({calls: []}), P.latencyHtml(null)]))"))
+        self.assertIn("No copy calls yet", out[0])
+        self.assertIn("No copy calls yet", out[1])
+        self.assertIn("no calls yet", out[2])
+
+    def test_hostile_text_is_escaped_and_links_are_checked(self):
+        c = {"id": EVIL, "tag": EVIL, "side": "sell", "symbol": EVIL, "px_call": 0.0003, "buy_px": 0.0001, "sell_px": 0.0003,
+             "move_pct": 200, "paper": {"status": "skipped", "why": EVIL}, "cant_sell": [EVIL], "dropped": None,
+             "links": {"dexscreener": "javascript:alert(1)", "solscan": "https://solscan.io/token/" + EVIL, "rugcheck": "https://evil.example/" + MINT}}
+        html = json.loads(node("process.stdout.write(JSON.stringify(P.rowHtml(%s, 0)))" % json.dumps(c)))
+        self.assertNotIn("<img", html)
+        self.assertNotIn("javascript:", html)
+        self.assertNotIn("evil.example", html)
+        self.assertNotIn("solscan.io", html)
+        self.assertIn("&lt;img src=x onerror=alert(1)&gt;", html)
+
+    def test_open_buy_and_sell_cells(self):
+        out = json.loads(node("""process.stdout.write(JSON.stringify([
+            P.resultCell({side: "buy", open: true, now_px: 0.0003, since_call_pct: 50}),
+            P.resultCell({side: "sell", buy_px: 0.0001, sell_px: 0.0002, move_pct: 100}),
+            P.resultCell({side: "buy", dropped: "never landed"}),
+            P.paperCell({status: "closed", net_pct: -12.5})]))"""))
+        self.assertIn("now $0.0003000", out[0])
+        self.assertIn("+50.0%", out[0])
+        self.assertIn("$0.0001000 → $0.0002000", out[1])
+        self.assertIn("dropped (never landed)", out[2])
+        self.assertIn("−12.5%", out[3])
+
+    def test_the_panel_never_touches_the_swap_widget(self):
+        src = (ROOT / "desk" / "static" / "copycalls.js").read_text(encoding="utf-8")
+        for word in ("window.Jupiter", "jup.ag", "openJup", "closeJup", "TERMINAL.", "jup-target", "t-swap"):
+            self.assertNotIn(word, src)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+from tests.test_desk import DemoCase  # noqa: E402
+from tests.test_meme_terminal import Route as _Route  # noqa: E402
+
+
+class CopyRoutes(DemoCase):
+    """The two routes over HTTP, with the follower's folder missing: an empty list and a plain 400, never a crash."""
+    call = _Route.call
+
+    def setUp(self):
+        super().setUp()
+        import threading
+        from desk.server import serve
+        self.httpd = serve(self.desk(), None, 0)
+        self.port = self.httpd.server_address[1]
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        self.addCleanup(self.httpd.server_close)
+        self.addCleanup(self.httpd.shutdown)
+        self.tmp = Path(tempfile.mkdtemp(prefix="copyroute-"))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        p = mock.patch.object(MC, "HOME", self.tmp / "missing")
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_copycalls_with_no_file(self):
+        code, hdr, b = self.call("/api/meme/copycalls")
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(b)["calls"], [])
+
+    def test_copychart_refuses_unknown_and_malformed_ids(self):
+        for q in ("0" * 16, "../../etc", "%3Cscript%3E"):
+            code, _, b = self.call("/api/meme/copychart?id=" + q)
+            self.assertEqual(code, 400)
+            self.assertIn("error", json.loads(b))
