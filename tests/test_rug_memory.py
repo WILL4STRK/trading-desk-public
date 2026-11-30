@@ -589,7 +589,9 @@ class HeliusPriority(DeskCase):
             if isinstance(a, Exception):
                 raise a
             return a
-        h = C.Helius("k", rps=100, post=post)
+        key = "dummy-test-key-not-a-real-helius-key-0001"
+        h = C.Helius(key, rps=100, post=post)
+        self.addCleanup(C._KEYS.discard, key)               # mask() must not keep hiding this text in later tests
         with mock.patch.object(C.time, "sleep"):
             self.assertEqual(h.rpc("getSlot", []), 5)
         self.assertEqual(len(h.r429), 2)
