@@ -1020,6 +1020,31 @@ support a list:
 **A retry is a new study.** It needs its own pre-registration. It links wallets by rules (a) and (c) only, with no rule (b), and its budget
 must be big enough that no candidate is left unscored. Nothing from this run's lists is reused to choose its rules or numbers.
 
+### 19.5 C1 follower gap at the start of the forward window, 2026-11-30 (no rule change; missed swaps stay missed)
+
+**Times (UTC), from the freeze commit and the follower's run log (`C:\Trading\research\copy\runner.log`, `follow.log`).**
+
+| Span | From | To | Length |
+|---|---|---|---|
+| Forward window opens (author time of freeze commit `3bd009d`) | 2026-11-29 17:59:27 | | |
+| Follower not running (tasks not yet registered) | 2026-11-29 17:59:27 | 2026-11-30 03:51:51 | 9 h 52 min 24 s |
+| Crash loop (10 starts, each exited with 1) | 2026-11-30 03:51:51 | 2026-11-30 03:53:37 | 106 s |
+| First clean start: `start: 60 wallets, lists {'C1': '6f235c564d0d'}` | 2026-11-30 03:53:37 | | |
+
+The crash loop was caused by an untracked `WALLETS-C1S.json` left in the run clone by the C1-S discovery run. The follower loads any such file it finds and stops if the file is not frozen (`0 commits touch it; a frozen list has exactly one`). Moving the file out of the clone ended the loop. No git change was made in the clone.
+
+**Swaps that happened in the gap.** Counted read-only with Helius (`getSignaturesForAddress` plus `getTransaction`, 8,403 credits), parsed with the follower's own `parse_swaps` at `3bd009d`. These are counts only; no swap was priced or copied.
+
+| Span | C1 buys | C1 sells | C1 wallets with a swap | Random buys | Random sells | Random wallets with a swap |
+|---|---|---|---|---|---|---|
+| Not running | 2,196 | 2,302 | 23 of 30 | 1,263 | 1,208 | 23 of 30 |
+| Crash loop | 4 | 2 | 5 | 2 | 3 | 3 |
+| **Total** | **2,200** | **2,304** | | **1,265** | **1,211** | |
+
+6,375 failed transactions in the same span were skipped: a failed transaction is never a swap (19.B).
+
+**Missed swaps stay missed.** None of these swaps was seen by the follower. Section 19.1 item 8 says a wallet's back-fill starts at its newest signature on the very first start, so they are not in `events.jsonl` and are never filled in later. The C1 arm and its random controls lost the same span. The paper record begins at the first clean start, 2026-11-30 03:53:37 UTC.
+
 ### 19.6 C1 phone alerts come from the fast path only, 2026-11-30 (no rule, fill or delay change)
 
 **Change.** The paper engine no longer sends the `[PAPER COPY]` push that 19.B "Alerts" describes. C1's phone alerts now come only from the
