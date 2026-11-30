@@ -1,7 +1,9 @@
-"""Model 6 fills and exits (docs/MEME.md section 13.1). DEV side only. Paper; no wallet, no order.
+"""Model 6 fills and exits (docs/MEME.md section 13.1). Paper; no wallet, no order.
 
-Reads the locked split from C:\\Trading\\launches\\holdout-split.lock (read-only, never rewritten) and refuses to price
-any launch created at or after its split_epoch: the holdout is looked at exactly once, by a later, separate run.
+Reads the locked split from C:\\Trading\\launches\\holdout-split.lock (read-only, never rewritten). The default run is
+DEV: it refuses to price any launch created at or after the lock's split_epoch. `--holdout` prices only launches created
+in [split_epoch, window_end_epoch), with fill reading B, and runs once: it first creates `model6-holdout.started`
+exclusively and refuses to start if that marker or `model6-holdout.json` exists (13.1: the holdout is looked at once).
 
 Rules (13.1, verbatim intent):
   L1 (minute 5): buyers5 >= 30, creator_sold false, top1_share <= 0.15, net_inflow >= 5 SOL, rugcheck2 ok and no
@@ -18,7 +20,7 @@ Exits (primary): first of -30 % stop on curve spot vs entry spot; migration (cur
   entry: -100 %. Secondary (reported only): 25 % trail from the peak; hold (no stop).
 Exclusions (rule and control alike): window overlaps a gap > 5 min; non-SOL quote; unreadable curve parameters.
 
-Usage: py -3.13 -X utf8 research/launches/model6.py [--offline] [--fill A|B]
+Usage: py -3.13 -X utf8 research/launches/model6.py [--offline] [--fill A|B] [--holdout]
   --offline: no GeckoTerminal calls; PumpSwap prices come from the cache only (missing = reported unpriced).
 """
 import bisect
@@ -275,8 +277,9 @@ class Prices:
 
 # ---------- stats ----------
 
-def stats(xs_t):
-    """xs_t: list of (creation_t, return)."""
+def stats(xs_t, span=None):
+    """xs_t: list of (creation_t, return). span=(a, b): folds are 4 equal time slices of [a, b) by creation time (the
+    holdout run, 13.1 "equal time folds"); without it, 4 equal-count chunks (the dev report, unchanged)."""
     if not xs_t:
         return {"n": 0}
     xs_t = sorted(xs_t)
@@ -287,7 +290,13 @@ def stats(xs_t):
         return round(statistics.fmean(v), 5) if v else None
 
     k = len(xs_t)
-    folds = [xs[j * k // 4:(j + 1) * k // 4] for j in range(4)]
+    if span:
+        a, b = span
+        folds = [[] for _ in range(4)]
+        for t, r in xs_t:
+            folds[min(3, max(0, int((t - a) / (b - a) * 4)))].append(r)
+    else:
+        folds = [xs[j * k // 4:(j + 1) * k // 4] for j in range(4)]
     return {
         "n": k,
         "mean": m(xs),
@@ -295,17 +304,58 @@ def stats(xs_t):
         "mean_ex_best3": m(srt[3:]),
         "mean_ex_best10": m(srt[10:]),
         "fold_means": [m(f) for f in folds],
+        "fold_n": [len(f) for f in folds],
         "folds_positive": sum(1 for f in folds if f and statistics.fmean(f) > 0),
         "win_rate": round(sum(1 for x in xs if x > 0) / k, 4),
     }
 
 
+def pass_bar(arm, control):
+    """13.1 pass bar (with section 5's) on the holdout, whole universe only. One decision per coin, so trades = distinct
+    tokens. Fewer than 100 trades is "inconclusive", not a fail."""
+    a, c = arm["all"], control["all"]
+    n = a.get("n", 0)
+    checks = {
+        "trades_ge_100": n >= 100,
+        "distinct_tokens_ge_50": n >= 50,
+        "mean_gt_0": bool(n) and a["mean"] > 0,
+        "median_gt_0": bool(n) and a["median"] > 0,
+        "mean_ex_best3_gt_0": a.get("mean_ex_best3") is not None and a["mean_ex_best3"] > 0,
+        "mean_ex_best10_gt_0": a.get("mean_ex_best10") is not None and a["mean_ex_best10"] > 0,
+        "folds_positive_ge_3": bool(n) and a["folds_positive"] >= 3,
+        "ge_10_trades_each_slice": bool(n) and min(a["fold_n"]) >= 10,
+        "beats_control_mean": bool(n) and bool(c.get("n")) and a["mean"] > c["mean"],
+    }
+    if n < 100:
+        verdict = "inconclusive (fewer than 100 trades)"
+    else:
+        verdict = "pass" if all(checks.values()) else "fail"
+    return {"checks": checks, "verdict": verdict}
+
+
 # ---------- main ----------
 
-def main(offline=False, fill="B"):
+HOLDOUT_OUT = "model6-holdout.json"
+HOLDOUT_MARK = "model6-holdout.started"
+
+
+def main(offline=False, fill="B", side="dev"):
     with open(LOCK, "rb") as fh:  # read-only
         lock = json.loads(fh.read())
     split = float(lock["split_epoch"])
+    if side == "holdout":
+        if fill != "B":
+            sys.exit("the holdout is read with fill reading B only (13.2)")
+        lo, hi = split, float(lock["window_end_epoch"])
+        OUT.mkdir(parents=True, exist_ok=True)
+        if (OUT / HOLDOUT_OUT).exists():
+            sys.exit("holdout already read (%s exists); 13.1 allows one look" % HOLDOUT_OUT)
+        try:  # exclusive: a second start refuses, even after a crash
+            os.close(os.open(OUT / HOLDOUT_MARK, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+        except FileExistsError:
+            sys.exit("holdout run already started once (%s exists); not re-run without the owner" % HOLDOUT_MARK)
+    else:
+        lo, hi = PILOT_START, split
     big = [(parse_iso(g["from"]), parse_iso(g["to"])) for g in lock["gaps_over_5min"]]
 
     def interrupted(t):
@@ -317,7 +367,7 @@ def main(offline=False, fill="B"):
         if r.get("event") != "launch":
             continue
         t = r["t_recv"]
-        if t < PILOT_START or t >= split:
+        if t < lo or t >= hi:
             continue
         if r.get("pool") != "pump" or not r.get("sampled"):
             continue
@@ -331,7 +381,11 @@ def main(offline=False, fill="B"):
             ls = (vs0, vt0, vt0 - (1_073_000_000_000_000 - INITIAL_RT))
         coins[r["mint"]] = {"t0": t, "creator": r.get("creator"), "mayhem": bool(r.get("is_mayhem")), "trades": [],
                             "launch_state": ls}
-    assert all(c["t0"] < split for c in coins.values()), "holdout launch reached the dev run"
+    if side == "holdout":
+        assert all(split <= c["t0"] < hi for c in coins.values()), "dev launch reached the holdout run"
+    else:
+        assert all(c["t0"] < split for c in coins.values()), "holdout launch reached the dev run"
+    span = (lo, hi) if side == "holdout" else None
 
     for r in rows("trades-*.jsonl"):
         c = coins.get(r.get("mint"))
@@ -404,31 +458,42 @@ def main(offline=False, fill="B"):
     def block(arm):
         xs = arms[arm]
         return {
-            "all": stats([(t, r) for t, r, _, _ in xs]),
-            "mayhem": stats([(t, r) for t, r, my, _ in xs if my]),
-            "non_mayhem": stats([(t, r) for t, r, my, _ in xs if not my]),
+            "all": stats([(t, r) for t, r, _, _ in xs], span),
+            "mayhem": stats([(t, r) for t, r, my, _ in xs if my], span),
+            "non_mayhem": stats([(t, r) for t, r, my, _ in xs if not my], span),
             "exit_kinds": dict(kinds[arm]),
             "not_traded": dict(reasons[arm]),
-            "secondary_trail25": stats(secondary["trail"][arm]),
-            "secondary_hold": stats(secondary["hold"][arm]),
+            "secondary_trail25": stats(secondary["trail"][arm], span),
+            "secondary_hold": stats(secondary["hold"][arm], span),
         }
 
+    blocks = {a: block(a) for a in arms}
     rep = {
-        "side": "DEV ONLY (launches created before the locked split; holdout not read)",
+        "side": ("HOLDOUT, read once (launches created in [split, window_end))" if side == "holdout" else
+                 "DEV ONLY (launches created before the locked split; holdout not read)"),
         "fill_reading": fill + (" (13.2 official)" if fill == "B" else " (record only)"),
         "split": lock["split"],
         "funnel": dict(funnel),
-        "arms": {a: block(a) for a in arms},
+        "arms": blocks,
         "vs_control_mean": {
-            "L1-C0": _diff(block("L1"), block("C0")),
-            "L2-C0-10": _diff(block("L2"), block("C0-10")),
+            "L1-C0": _diff(blocks["L1"], blocks["C0"]),
+            "L2-C0-10": _diff(blocks["L2"], blocks["C0-10"]),
         },
         "generated": iso(time.time()),
     }
-    sfx = "" if fill == "B" else "-fillA"
-    (OUT / ("model6-dev%s.json" % sfx)).write_text(json.dumps(rep, indent=1))
-    (OUT / ("model6-dev-trades%s.json" % sfx)).write_text(json.dumps({a: [[iso(t), round(r, 6), my, m] for t, r, my, m in v]
-                                                           for a, v in arms.items()}, indent=0))
+    trades_doc = json.dumps({a: [[iso(t), round(r, 6), my, m] for t, r, my, m in v] for a, v in arms.items()}, indent=0)
+    if side == "holdout":
+        rep["window_end"] = lock["window_end"]
+        rep["fold_span"] = [iso(lo), iso(hi)]
+        rep["pass_bar"] = {"L1": pass_bar(blocks["L1"], blocks["C0"]), "L2": pass_bar(blocks["L2"], blocks["C0-10"])}
+        (OUT / "model6-holdout-trades.json").write_text(trades_doc)
+        tmp = OUT / (HOLDOUT_OUT + ".tmp")
+        tmp.write_text(json.dumps(rep, indent=1))
+        os.replace(tmp, OUT / HOLDOUT_OUT)
+    else:
+        sfx = "" if fill == "B" else "-fillA"
+        (OUT / ("model6-dev%s.json" % sfx)).write_text(json.dumps(rep, indent=1))
+        (OUT / ("model6-dev-trades%s.json" % sfx)).write_text(trades_doc)
     print(json.dumps(rep, indent=1))
     return rep
 
@@ -443,4 +508,4 @@ if __name__ == "__main__":
     fill = sys.argv[sys.argv.index("--fill") + 1] if "--fill" in sys.argv else "B"
     if fill not in ("A", "B"):
         sys.exit("--fill A|B")
-    main("--offline" in sys.argv, fill)
+    main("--offline" in sys.argv, fill, "holdout" if "--holdout" in sys.argv else "dev")
