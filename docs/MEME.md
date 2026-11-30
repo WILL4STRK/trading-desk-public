@@ -590,6 +590,18 @@ adopted, and no number or rule in section 17 changes. A new veto would need its 
 window; nothing from this window's numbers may be used to choose its rules or numbers. The desk's D1 cards may show
 these numbers now that `forward.lock` exists (17.2).
 
+**Note, 2026-11-30 (after the read; no number in this section changes).** On 2026-11-27 at 22:54:57 UTC, inside the
+window, the desk's practice books were refilled. Until PR #49 (deployed 2026-11-30) book positions and open shadows
+shared one candle budget after more than 180 s without a look at an item, positions first, so a refill could move a
+shadow's candle replay by a pass. The desk keeps no per-pass log, so the gaps between passes cannot be listed. The
+replays themselves can: an exit found in candles carries a whole-minute `exit_ts`, while an exit from a live sample
+carries the pass's clock. From the refill to the end of the window, **15 of the 841** P0 `all` shadows that opened
+after the refill closed through a candle replay (all 15 opened and closed on 2026-11-28). All 15 closed at a fixed
+level found in the candles (12 stops at -17.92 %, 3 targets). A replay one pass later sees the same bars and the
+same first hit. A replay one pass earlier could have run before the hit bar existed and left the exit to a live
+sample. So at most these 15 of the 2,438 scored signals could have been moved, and none provably was. The D1
+verdicts (both fail) are not re-read and do not change.
+
 ## 18. L1: a continuously learning model on P0's entries (pre-registered 2026-11-23, before any code and before any of its data)
 
 **Why.** Sections 16 and 17 test fixed rules on P0's entries. L1 tests whether a small model that keeps learning from P0's own closed
