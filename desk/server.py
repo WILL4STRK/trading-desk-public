@@ -10,6 +10,7 @@ from urllib.parse import parse_qs, urlparse
 
 from . import meme
 from . import memebot
+from . import memecopy
 from . import memeseasons
 from . import memeterminal
 from . import settings as S
@@ -93,6 +94,14 @@ def make_handler(desk, scheduler=None):
                         return self._send(400, {"error": str(e)})
                 if u.path == "/api/meme/terminal":          # read-only: coins that failed a check, the ticker, your log
                     return self._send(200, memeterminal.view())
+                if u.path == "/api/meme/copycalls":         # read-only: the C1 follower's fast-path calls (calls.jsonl)
+                    return self._send(200, memecopy.view())
+                if u.path == "/api/meme/copychart":         # read-only: one call's coin candles and the calls on it
+                    q = parse_qs(u.query)
+                    try:
+                        return self._send(200, memecopy.chart((q.get("id") or [""])[0], (q.get("ivl") or ["5m"])[0]))
+                    except (memecopy.CopyError, meme.MemeError) as e:
+                        return self._send(400, {"error": str(e)})
                 if u.path == "/api/meme/chain":             # read-only: one tracked coin's on-chain accounts, for live prices
                     try:
                         return self._send(200, memeterminal.chain((parse_qs(u.query).get("key") or [""])[0]))
