@@ -559,6 +559,9 @@ def backfill(h, eng, wallets, log, clock=time.time):
         process(h, eng, s["signature"], log)
 
 
+CALLS = None                   # the call book (fastpath.FastPath) when run with --fast-alerts; display and alerts only
+
+
 def process(h, eng, sig, log):
     if sig in eng.state["seen"]:
         return
@@ -569,7 +572,13 @@ def process(h, eng, sig, log):
         log("getTransaction %s: %s" % (sig[:8], C.mask(e)))
         return
     if tx:
-        eng.on_tx(tx, time.time())
+        t = time.time()
+        eng.on_tx(tx, t)
+        if CALLS is not None:                          # after the paper engine, from the same transaction: no extra call
+            try:
+                CALLS.from_follower(tx, t)
+            except Exception as e:
+                log("follower calls: %s" % C.mask(e))
 
 
 def take_lock(home):
@@ -598,9 +607,11 @@ def cached_sol_usd(refresh=False):
     return _SOL["v"]
 
 
-def start_fast(home, h, roles, eng, log):
+def start_fast(home, h, roles, eng, log, stream=True):
+    """The call book: calls.jsonl, the 15-minute digest and follower-seen calls. stream=True also opens the fast path's
+    own "processed" subscription with its own Helius pacer; stream=False (fast path paused) makes no Helius call."""
     from research.copy import fastpath as F
-    fh = C.Helius(C.load_key(), rps=1)                 # its own pacer: 8 + 1 stays under 10 RPC calls/s
+    from research.copy import creators as CR
 
     def post(title, message):
         a = eng.alerter
@@ -614,16 +625,30 @@ def start_fast(home, h, roles, eng, log):
             return "sent"
         except Exception as e:
             return "error: %s" % C.mask(e)
-    from research.copy import creators as CR
-    rugs = CR.call_marks(CR.Creators(fh), CR.LEDGER)   # the desk's rug ledger, read only (display and study field)
-    busy = lambda: any(time.time() - t < F.BUSY_S for t in list(h.r429) + list(fh.r429))
-    fast = F.FastPath(home, roles, fh.rpc, post, dex_prices, cached_sol_usd, F.symbol_lookup(fh.url, {}, pace=fh.pace.wait),
+    if stream:
+        fh = C.Helius(C.load_key(), rps=1)             # its own pacer: 8 + 1 stays under 10 RPC calls/s
+        rugs = CR.call_marks(CR.Creators(fh), CR.LEDGER)   # the desk's rug ledger, read only (display and study field)
+        busy = lambda: any(time.time() - t < F.BUSY_S for t in list(h.r429) + list(fh.r429))
+        rpc, symbol = fh.rpc, F.symbol_lookup(fh.url, {}, pace=fh.pace.wait)
+    else:
+        fh = None
+        rugs = CR.call_marks(CR.Creators(None), CR.LEDGER)  # cache only: no Helius
+        busy = lambda: True                            # never a fast-path Helius call
+
+        def rpc(method, params):
+            raise RuntimeError("no fast-path Helius while the stream is off")
+        symbol = lambda m: None
+    fast = F.FastPath(home, roles, rpc, post, dex_prices, cached_sol_usd, symbol,
                       lambda sig: sig in eng.state["seen"], log, rugs=rugs, busy=busy)
     stop = threading.Event()
     threading.Thread(target=fast.worker, args=(stop,), daemon=True).start()
-    st = F.FastStream(fh.wss, fast, log)
-    st.start()
-    log("fast path: %d wallets at processed" % len(fast.who))
+    st = None
+    if stream:
+        st = F.FastStream(fh.wss, fast, log)
+        st.start()
+        log("fast path: %d wallets at processed" % len(fast.who))
+    else:
+        log("calls: from the paper follower only (fast path off); digests on")
     return fast, st, stop, fh
 
 
@@ -706,10 +731,13 @@ def run(home=C.HOME, fast_alerts=False):
         held = FPm.paused_since(home)
         if held:
             log("fast path stays off: paused %s (%s); delete %s to re-arm" % (held.get("at"), held.get("why"), FPm.PAUSED))
+            fast = start_fast(home, h, roles, eng, log, stream=False)
         else:
             fast = start_fast(home, h, roles, eng, log)
             fast[3].on_call = call_logger(calls_log, "fast", time.time() + CALL_LOG_S)
             guard = FPm.Guard(Path(home) / "events.jsonl", time.time() + FPm.GUARD_GRACE_S)   # judge after the catch-up
+        global CALLS
+        CALLS = fast[0]
     try:
         while True:
             try:
@@ -730,15 +758,15 @@ def run(home=C.HOME, fast_alerts=False):
                 guard.feed()
                 why = guard.check(list(h.r429) + list(fast[3].r429))
                 if why:
-                    fast[0].pause(why)
+                    fast[0].pause(why)                  # the stream stops; follower calls and digests go on
                     fast[1].stop.set()
-                    fast[2].set()
                     guard = None
             eng.save()
     finally:
         st.stop.set()
         if fast:
-            fast[1].stop.set()
+            if fast[1]:
+                fast[1].stop.set()
             fast[2].set()
         lock.close()
 

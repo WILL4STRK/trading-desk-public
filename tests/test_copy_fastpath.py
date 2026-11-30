@@ -360,7 +360,7 @@ class PaperUnchanged(unittest.TestCase):
     """The same swaps and prices, once with the fast path writing its calls in the same folder and once without: every
     paper file is byte for byte the same."""
 
-    def run_engine(self, home, fast, sent=None):
+    def run_engine(self, home, fast, sent=None, follower_calls=False):
         clk = Clock(T)
         prices = lambda ms: {m: {"px": 1.0, "liq": 100000.0, "native": 0.01, "pool": POOL, "symbol": "TST", "t": clk()} for m in ms}
         rs = {W1: [{"arm": "C1", "tag": "C1-07", "cluster": None, "stats": {"runners": 6}, "start": T - 3600}]}
@@ -369,7 +369,12 @@ class PaperUnchanged(unittest.TestCase):
             alerter = lambda st, lg: F.Alerter(st, lg, settings=lambda: ("https://ntfy.test", "topic"),
                                                post=lambda srv, b: sent.append(b), clock=clk)
         e = F.Engine(home, rs, prices, lambda m: [], alerter=alerter, clock=clk)
-        fp = None
+        fp = book = None
+        if follower_calls:                             # the call book with no stream: no Helius call possible
+            def no_rpc(m, p):
+                raise AssertionError("follower calls must not call Helius")
+            book = FP.FastPath(home, rs, no_rpc, lambda t, m: "sent", prices, lambda refresh=False: 200.0,
+                               lambda m: None, lambda s: True, lambda m: None, clock=clk)
         if fast:
             fp = FP.FastPath(home, rs, lambda m, p: None, lambda t, m: "sent", prices, lambda refresh=False: 200.0,
                              lambda m: "TST", lambda s: s in e.state["seen"], lambda m: None, clock=clk)
@@ -382,6 +387,9 @@ class PaperUnchanged(unittest.TestCase):
                   "postTokenBalances": [{"accountIndex": 1, "mint": MINT, "owner": W1, "uiTokenAmount": {"amount": str(int(tok[1] * 1e6)), "decimals": 6}}] if tok[1] else []},
                   "transaction": {"signatures": [sig], "message": {"accountKeys": [{"pubkey": W1, "signer": True}, {"pubkey": "TokAcct", "signer": False}]}}}
             e.on_tx(tx, clk())
+            if book:
+                book.from_follower(tx, clk())
+                book.flush_follower(now=clk() + FP.FOLLOWER_HOLD_S)
         clk.t = T + 1
         swap(SIG, T, (0, 1000), (5e9, 4e9), True)
         clk.t = T + 5
@@ -405,6 +413,20 @@ class PaperUnchanged(unittest.TestCase):
             self.assertEqual(plain, fast)
             self.assertEqual(len(FP.read_rows(b / FP.CALLS)), 2)
             self.assertFalse((b / FP.DROPS).exists())                       # both landed: no follow-up
+        finally:
+            shutil.rmtree(a, ignore_errors=True)
+            shutil.rmtree(b, ignore_errors=True)
+
+    def test_fills_identical_with_and_without_follower_calls(self):
+        a, b = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
+        try:
+            plain, calls = self.run_engine(a, False), self.run_engine(b, False, follower_calls=True)
+            self.assertEqual(plain, calls)                                  # fills, closes, events, state.json byte for byte
+            rows = FP.read_rows(b / FP.CALLS)
+            self.assertEqual([(r["side"], r["src"], r["push"]) for r in rows], [("buy", "follower", "digest"), ("sell", "follower", "not_pushed")])
+            self.assertEqual(rows[1]["buy_id"], rows[0]["id"])
+            self.assertEqual(rows[0]["t_seen"], T + 1)                     # the follower's detection time
+            self.assertEqual(rows[0]["symbol"], "TST")                     # from the DexScreener price, not Helius
         finally:
             shutil.rmtree(a, ignore_errors=True)
             shutil.rmtree(b, ignore_errors=True)
@@ -634,3 +656,42 @@ class GraceCatchupAndNtfyBlock(GuardAndPause):
         fp = self.make()
         self.assertEqual(fp.pause("lag"), "ntfy_blocked")                # the DUET push waits too
         self.assertEqual([o for o in self.order if isinstance(o, tuple)], [])
+
+
+class FollowerCalls(Home):
+    """Calls from the paper follower: one per transaction with the fast path's, kept while paused, never for a missed swap."""
+
+    def tx(self, sig, ts, buy=True):
+        lam = (5e9, 4e9) if buy else (4e9, 5.2e9)
+        tok = (0, 1000) if buy else (1000, 0)
+        return {"slot": 1, "blockTime": ts, "meta": {"err": None, "preBalances": [int(lam[0]), 0], "postBalances": [int(lam[1]), 0],
+                "preTokenBalances": [{"accountIndex": 1, "mint": MINT, "owner": W1, "uiTokenAmount": {"amount": str(int(tok[0] * 1e6)), "decimals": 6}}] if tok[0] else [],
+                "postTokenBalances": [{"accountIndex": 1, "mint": MINT, "owner": W1, "uiTokenAmount": {"amount": str(int(tok[1] * 1e6)), "decimals": 6}}] if tok[1] else []},
+                "transaction": {"signatures": [sig], "message": {"accountKeys": [{"pubkey": W1, "signer": True}, {"pubkey": "TokAcct", "signer": False}]}}}
+
+    def test_the_fast_paths_earlier_sighting_is_the_one_kept(self):
+        fp = self.make()
+        fp.on_notification(W1, note(SIG, [trade_log(MINT, W1, 10**9, 10**12, True, T)]), T + 0.5)    # processed
+        fp.from_follower(self.tx(SIG, T), T + 2.0)                                                       # confirmed
+        self.assertEqual(fp.flush_follower(now=T + 2.0 + FP.FOLLOWER_HOLD_S), [])
+        rows = FP.read_rows(self.dir / FP.CALLS)
+        self.assertEqual([(r["src"], r["t_seen"]) for r in rows], [("logs", T + 0.5)])
+
+    def test_with_the_fast_path_paused_the_follower_still_writes_calls_and_the_digest_runs(self):
+        fp = self.make()
+        fp.paused = {"why": "test"}
+        self.assertEqual(fp.on_notification(W1, note(SIG, [trade_log(MINT, W1, 10**9, 10**12, True, T)]), T), [])
+        fp.from_follower(self.tx(SIG, T), T + 2.0)
+        self.assertEqual(fp.flush_follower(now=T + 3.0), [])                                   # still held
+        rows = fp.flush_follower(now=T + 2.0 + FP.FOLLOWER_HOLD_S)
+        self.assertEqual([(r["src"], r["t_seen"], r["first_buy"]) for r in rows], [("follower", T + 2.0, True)])
+        self.assertEqual(fp.pending, {})                                                          # confirmed: no drop check
+        self.assertNotIn("getTransaction", self.order)
+        self.clk.t = (int((T + 10) // FP.DIGEST_S) + 1) * FP.DIGEST_S + 1
+        self.assertEqual(fp.digest()["coins"], 1)
+
+    def test_a_missed_swap_is_no_call_and_controls_get_none(self):
+        fp = self.make()
+        fp.from_follower(self.tx(SIG, T), T + 121)                                                # seen > 120 s late
+        self.assertEqual(fp.flush_follower(now=T + 500), [])
+        self.assertFalse((self.dir / FP.CALLS).exists())

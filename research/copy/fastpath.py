@@ -51,6 +51,8 @@ DIGESTS = "digests.jsonl"      # one line per digest slot that had first buys (p
 TERMINAL_URL = "http://127.0.0.1:8790/"   # the desk's Terminal (opens on this PC only)
 PAUSED = "fast-paused.json"    # present = the fast path stays off, across restarts, until a person deletes it
 BUSY_S = 60.0                  # the paper follower had a Helius 429 this recently: the fast path makes no Helius call
+FOLLOWER_HOLD_S = 5.0          # a follower-seen call waits this long, so the fast path's earlier sighting of the same
+                               # transaction (if any) is the one kept
 GUARD_GRACE_S = 600.0          # after each start the guard ignores the follower's catch-up for this long
 DROP_CHECK_S = 90.0
 SOL_EVERY = 60.0
@@ -269,6 +271,8 @@ class FastPath:
         self.busy = busy or (lambda: False)             # True while the paper follower's Helius is rate-limited
         self.paused = None                              # set by pause(): no more calls
         self.window = []                                # first buys since the last digest slot
+        self.fq = queue.Queue()                         # (t_det, role, wallet, swap) from the paper follower
+        self.held = []
         self.next_digest = (int(self.clock() // DIGEST_S) + 1) * DIGEST_S
         self.who = {}                                   # wallet -> [role] of the alert arms
         for w, rs in roles.items():
@@ -323,9 +327,11 @@ class FastPath:
                 return []
             time.sleep(FAST_TX_EVERY)
 
-    def call(self, role, wallet, sig, s, t_seen):
+    def call(self, role, wallet, sig, s, t_seen, follower=False):
+        """One call row. follower=True: seen by the paper follower (confirmed); no Helius call is made for it, it is
+        written even while the fast path is paused, and it is never checked for a drop."""
         cid = "%s:%s:%s:%s" % (sig, wallet, role["arm"], s["side"])
-        if self.paused or cid in self.ids or not s["tokens"]:
+        if (self.paused and not follower) or cid in self.ids or not s["tokens"]:
             return None
         tag, mint = role["tag"], s["mint"]
         # No push per call. A wallet's first buy of each coin goes into the next 15-minute digest (digest()); every call is
@@ -336,7 +342,7 @@ class FastPath:
         own = s["sol"] / s["tokens"]                    # SOL per token, the wallet's own swap
         buy = self.open_buy.get((tag, mint)) if s["side"] == "sell" else None
         since = round((own / buy["own_px_sol"] - 1) * 100, 2) if buy and buy.get("own_px_sol") else None
-        sym = (self.symbol(mint) if not self.busy() else None) or mint[:6]
+        sym = (self.symbol(mint) if not (follower or self.busy()) else None) or mint[:6]
         sol_usd = self.sol_usd()
         rug = None
         if self.rugs:
@@ -352,11 +358,14 @@ class FastPath:
             q = (self.prices([mint]) or {}).get(mint) or {}
         except Exception as e:
             self.log("fast price %s: %s" % (mint[:6], C.mask(e)))
-        if rug is None and self.rugs:
-            try:                                        # after the push: the creator may need a lookup (study field only)
+        if rug is None and self.rugs and not follower:
+            try:                                        # after the call: the creator may need a lookup (study field only)
                 rug = self.rugs(mint, False)
             except Exception as e:
                 self.log("fast rugs %s: %s" % (mint[:6], C.mask(e)))
+        if follower and q.get("symbol"):
+            sym = q["symbol"]
+            title, msg = push_text(tag, s["side"], sym, mint, own, sol_usd, s["sol"], since, rug)
         row = {"id": cid, "tag": tag, "arm": role["arm"], "wallet": wallet, "sig": sig, "mint": mint,
                "symbol": q.get("symbol") or sym, "side": s["side"], "sol": round(s["sol"], 9), "tokens": s["tokens"],
                "own_px_sol": own, "own_px_usd": own * sol_usd if sol_usd else None, "sol_usd": sol_usd,
@@ -370,8 +379,41 @@ class FastPath:
         self.ids.add(cid)
         if s["side"] == "buy":
             self.open_buy[(tag, mint)] = row
-        self.pending.setdefault(sig, []).append(row)
+        if not follower:
+            self.pending.setdefault(sig, []).append(row)
         return row
+
+    # -- calls from the paper follower (works with the fast path paused or never started)
+    def from_follower(self, tx, t_det):
+        """The paper follower read this transaction at t_det (confirmed). Its C1 swaps become calls after FOLLOWER_HOLD_S,
+        from the transaction already in hand: no Helius call. A swap first seen more than MISSED_AFTER_S after its block
+        (19.B: missed) is no call. Display and alerts only; the paper engine never reads calls.jsonl."""
+        for s in C.parse_swaps(tx, set(self.who)):
+            if s.get("ts") is None or t_det - s["ts"] > C.MISSED_AFTER_S:
+                continue
+            for role in self.who.get(s["wallet"], []):
+                if s["ts"] >= role.get("start", 0):
+                    self.fq.put((t_det, role, s["wallet"], {"mint": s["mint"], "sol": s["sol"], "tokens": s["tokens"],
+                                                           "side": s["side"], "ts": s["ts"], "src": "follower",
+                                                           "sig": s["sig"]}))
+
+    def flush_follower(self, now=None):
+        """Write the follower's calls that have waited FOLLOWER_HOLD_S. One call per transaction: if the fast path
+        already wrote it (same signature, wallet, arm and side), the fast path's row, with its earlier t_seen, stays."""
+        now = self.clock() if now is None else now
+        while True:
+            try:
+                self.held.append(self.fq.get_nowait())
+            except queue.Empty:
+                break
+        due = [x for x in self.held if x[0] + FOLLOWER_HOLD_S <= now]
+        self.held = [x for x in self.held if x[0] + FOLLOWER_HOLD_S > now]
+        out = []
+        for t_det, role, wallet, s in sorted(due, key=lambda x: x[0]):
+            row = self.call(role, wallet, s["sig"], s, t_det, follower=True)
+            if row:
+                out.append(row)
+        return out
 
     def digest(self, now=None):
         """At each 15-minute slot end: one push listing up to DIGEST_MAX coins first-bought by C1 wallets in the slot,
@@ -384,7 +426,7 @@ class FastPath:
         self.next_digest = (int(now // DIGEST_S) + 1) * DIGEST_S
         rows = [r for r in self.window if r["t_push"] < hi and r["id"] not in self.dropped]
         self.window = [r for r in self.window if r["t_push"] >= hi]
-        if not rows or self.paused:
+        if not rows:                                    # the digest runs with the fast path paused (follower calls)
             return None
         coins = {}
         for r in sorted(rows, key=lambda r: r["t_push"]):
@@ -498,6 +540,10 @@ class FastPath:
                     self.sol_usd(refresh=True)
                 except Exception:
                     pass
+            try:
+                self.flush_follower()
+            except Exception as e:
+                self.log("follower calls: %s" % C.mask(e))
             try:
                 self.check_dropped()
             except Exception as e:
