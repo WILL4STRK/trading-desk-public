@@ -51,7 +51,7 @@ DIGESTS = "digests.jsonl"      # one line per digest slot that had first buys (p
 TERMINAL_URL = "http://127.0.0.1:8790/"   # the desk's Terminal (opens on this PC only)
 PAUSED = "fast-paused.json"    # present = the fast path stays off, across restarts, until a person deletes it
 BUSY_S = 60.0                  # the paper follower had a Helius 429 this recently: the fast path makes no Helius call
-NTFY_BACKOFF_S = 900.0         # after an ntfy 429, no push for 15 minutes
+GUARD_GRACE_S = 600.0          # after each start the guard ignores the follower's catch-up for this long
 DROP_CHECK_S = 90.0
 SOL_EVERY = 60.0
 SYMBOL_TIMEOUT = 1.0
@@ -267,7 +267,6 @@ class FastPath:
         self.landed, self.log, self.clock = landed, log, clock
         self.rugs = rugs                                # rugs(mint, cache_only) -> mark or None (creators.call_marks)
         self.busy = busy or (lambda: False)             # True while the paper follower's Helius is rate-limited
-        self.push_off_until = -1e18                     # ntfy back-off
         self.paused = None                              # set by pause(): no more calls
         self.window = []                                # first buys since the last digest slot
         self.next_digest = (int(self.clock() // DIGEST_S) + 1) * DIGEST_S
@@ -416,15 +415,16 @@ class FastPath:
                                                             "\n(+%d more)" % (len(coins) - len(top)) if len(coins) > len(top) else "",
                                                             dex, TERMINAL_URL, C.ALERT_DISCLAIMER)
         self.sent = [t for t in self.sent if now - t < 3600]
-        if now < self.push_off_until:
-            status = "ntfy_backoff"
+        if C.ntfy_blocked_until(now):
+            status = "ntfy_blocked"
         elif len(self.sent) >= C.ALERT_CAP:
             status = "capped"
         else:
             status = self.post(title, msg)
             self.sent.append(now)                       # every attempt counts toward the cap, sent or failed
         if "429" in str(status):
-            self.push_off_until = now + NTFY_BACKOFF_S
+            until = C.ntfy_block("copy digest", status, now, C.retry_after_s(status))
+            self.log("ntfy blocked until %s UTC (%s)" % (time.strftime("%H:%M", time.gmtime(until)), status))
         rec = {"id": "digest:%d" % lo, "from": lo, "to": hi, "t": now, "coins": len(coins), "first_buys": len(rows),
                "listed": [{"symbol": c["symbol"], "mint": c["mint"], "wallets": c["n"], "first_usd": c["first_usd"],
                            "now_px": c["now_px"]} for c in top], "push": status, "chars": len(msg)}
@@ -439,8 +439,13 @@ class FastPath:
         self.paused = {"ts": now, "at": time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(now)), "why": why}
         C.atomic_write(self.home / PAUSED, json.dumps(self.paused))
         title = "[DUET] fast path paused"
-        status = self.post(title, "%s\n%s\nThe paper follower keeps running. Delete %s to re-arm.\n%s"
-                           % (title, why, PAUSED, C.ALERT_DISCLAIMER))
+        if C.ntfy_blocked_until(now):
+            status = "ntfy_blocked"
+        else:
+            status = self.post(title, "%s\n%s\nThe paper follower keeps running. Delete %s to re-arm.\n%s"
+                               % (title, why, PAUSED, C.ALERT_DISCLAIMER))
+            if "429" in str(status):
+                C.ntfy_block("DUET", status, now, C.retry_after_s(status))
         self.log("fast path paused: %s (push: %s)" % (why, status))
         return status
 

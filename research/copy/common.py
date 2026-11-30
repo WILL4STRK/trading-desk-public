@@ -216,6 +216,42 @@ def frozen_check(path, repo=REPO):
 UA = "c1-copy-study/1.0"
 
 
+# ---- the shared ntfy block -----------------------------------------------------------------------------------------------
+# ntfy.sh answers 429 for its short burst limit and for its daily message limit (about 250 a day on the free tier). After
+# any 429 every sender on this PC (the copy digests, the desk's alerts, the DUET push) stops for at least NTFY_BLOCK_S, or
+# for the server's Retry-After if that is longer. One file holds the block; the desk (desk/notify.py) reads and writes it too.
+NTFY_BLOCK_FILE = Path(os.environ.get("NTFY_BLOCK_FILE") or r"C:\Trading\ntfy-blocked.json")
+NTFY_BLOCK_S = 1800.0
+
+
+def ntfy_blocked_until(now=None, path=None):
+    """The time the ntfy block ends, or None when pushes may go out."""
+    now = time.time() if now is None else now
+    try:
+        v = json.loads(Path(path or NTFY_BLOCK_FILE).read_text(encoding="utf-8"))
+        until = float(v.get("until"))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+    return until if until > now else None
+
+
+def retry_after_s(text):
+    """Seconds from a "(retry-after N)" note in an error text, or None."""
+    m = re.search(r"retry-after (\d+)", str(text))
+    return float(m.group(1)) if m else None
+
+
+def ntfy_block(by, why, now=None, retry_after=None, path=None):
+    """Start (or extend) the shared block after an ntfy 429. Returns its end."""
+    now = time.time() if now is None else now
+    until = now + max(NTFY_BLOCK_S, retry_after or 0)
+    old = ntfy_blocked_until(now, path)
+    if old and old >= until:
+        return old
+    atomic_write(Path(path or NTFY_BLOCK_FILE), json.dumps({"until": until, "since": now, "by": by, "why": str(why)[:200]}))
+    return until
+
+
 def http_json(url, body=None, timeout=20):
     data = None if body is None else json.dumps(body).encode()
     req = urllib.request.Request(url, data=data, method="POST" if data else "GET",
@@ -224,7 +260,8 @@ def http_json(url, body=None, timeout=20):
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        raise RuntimeError(mask("HTTP %s from %s" % (e.code, url))) from None
+        ra = e.headers.get("Retry-After") if e.headers else None
+        raise RuntimeError(mask("HTTP %s from %s%s" % (e.code, url, " (retry-after %s)" % ra if ra else ""))) from None
     except Exception as e:
         raise RuntimeError(mask("%s: %s" % (type(e).__name__, e))) from None
 

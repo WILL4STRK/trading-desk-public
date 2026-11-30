@@ -9,10 +9,13 @@ import collections
 import json
 import logging
 import math
+import os
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
+from pathlib import Path
 
 from .paths import account_name
 
@@ -76,18 +79,70 @@ def news_message(call, did, mode):
             **({"click": call["link"]} if call.get("link") else {})}
 
 
+# The shared ntfy block (research/copy/common.py writes the same file): after any ntfy 429, every sender on this PC
+# stops for at least NTFY_BLOCK_S, or the server's Retry-After if longer (ntfy.sh's free tier has a daily message limit).
+NTFY_BLOCK_FILE = Path(os.environ.get("NTFY_BLOCK_FILE") or r"C:\Trading\ntfy-blocked.json")
+NTFY_BLOCK_S = 1800.0
+
+
+class NtfyBlocked(RuntimeError):
+    pass
+
+
+def ntfy_blocked_until(now=None):
+    now = time.time() if now is None else now
+    try:
+        until = float(json.loads(NTFY_BLOCK_FILE.read_text(encoding="utf-8")).get("until"))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+    return until if until > now else None
+
+
+def _ntfy_block(why, retry_after=None, now=None):
+    now = time.time() if now is None else now
+    until = now + max(NTFY_BLOCK_S, retry_after or 0)
+    old = ntfy_blocked_until(now)
+    if old and old >= until:
+        return old
+    NTFY_BLOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = NTFY_BLOCK_FILE.with_name(NTFY_BLOCK_FILE.name + ".tmp")
+    tmp.write_text(json.dumps({"until": until, "since": now, "by": "desk", "why": str(why)[:200]}), encoding="utf-8")
+    for i in range(10):
+        try:
+            os.replace(tmp, NTFY_BLOCK_FILE)
+            break
+        except PermissionError:
+            time.sleep(0.05 * (i + 1))
+    return until
+
+
 def post(st, body):
-    """Sends one push now. Raises on any failure."""
+    """Sends one push now. Raises on any failure, and NtfyBlocked while the shared block holds."""
+    until = ntfy_blocked_until()
+    if until:
+        raise NtfyBlocked("ntfy blocked until %s UTC" % time.strftime("%H:%M", time.gmtime(until)))
     data = json.dumps(dict(body, topic=st["ntfy_topic"])).encode()
     req = urllib.request.Request(st["ntfy_server"], data=data, method="POST",
                                  headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=10) as r:
-        r.read()
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            r.read()
+    except urllib.error.HTTPError as e:
+        if e.code == 429:
+            try:
+                ra = float(e.headers.get("Retry-After")) if e.headers and e.headers.get("Retry-After") else None
+            except ValueError:
+                ra = None
+            until = _ntfy_block("HTTP 429", ra)
+            log.warning("ntfy blocked until %s UTC (HTTP 429)", time.strftime("%H:%M", time.gmtime(until)))
+        raise
 
 
 def _post_quietly(st, body):
     try:
         post(st, body)
+    except NtfyBlocked as e:
+        log.warning("%s: alert not sent", e)
     except Exception as e:                       # a lost push must never reach the scan
         log.warning("ntfy alert not sent: %s", e)
 
