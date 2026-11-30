@@ -16,6 +16,8 @@ not a reason to change a rule; a change needs enough trades to mean something.
 
 | Date | What changed | Why |
 |---|---|---|
+| 2026-11-30 | Infrastructure, no rule change: after a gap over 180 s, open shadows are replayed from candles first, from the shared GeckoTerminal budget; the practice books' positions use their own (`BOOK_GT_PER_RUN` = 6). | A refill changed which positions were open, and positions came first in one budget, so a refill could move a shadow's replay by a pass. Now shadows are the same with or without a refill (test). |
+| 2026-11-23 | Infrastructure, no rule change: `write_json` retries the file replace on `PermissionError` (PR #19, deployed 2026-11-23 at `16b5dc2`). | A reader holding model.json open made a save fail, which could close a shadow twice (MEME.md §17.1). |
 | 2026-11-22 | Known: the server's candle list repeats its last bar with the same timestamp; the page now drops duplicates (PR #8); a server-side fix needs a desk restart. | A repeated time made the Desk chart log "Value is null" on every page load. |
 | 2026-11-22 | Pre-registered N1 as a paired, shadow-only same-mint lockout on new Careful fills. | Measure net losses avoided and winners skipped after two stops. See [MEME.md §12](MEME.md#12-n1-shadow-same-mint-two-stop-lockout-pre-registered-2026-11-22). |
 | 2026-11-21 | Registered an opt-in, practice-only main-account companion with a 15 % realized drawdown halt. | Compare sizing and halting on the same simulated fill tape. See [MEME.md §11](MEME.md#11-main-practice-drawdown-prototype-registration-2026-11-21-before-any-of-its-data). |

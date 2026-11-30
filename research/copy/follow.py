@@ -3,6 +3,11 @@ wallets over a read-only Helius log subscription, parses their swaps, and books 
 
     python research/copy/follow.py run       the long-running process (one at a time: an OS lock on state\\follow.lock)
     python research/copy/follow.py status    counts from state.json
+    python research/copy/follow.py run --fast-alerts   also the alert-only fast path (research/copy/fastpath.py): a second
+                                             subscription at "processed" that pushes calls and writes calls.jsonl. It never
+                                             touches the paper engine; fills are the same with it or without it. It is
+                                             the only source of C1's phone alerts (19.6); the paper engine pushes nothing.
+    python research/copy/follow.py calls     the fast path's latency: median and p90 of t_push - t_chain
 
 Logs (append-only JSONL, one unique id per line, so a restart never duplicates a line) in C:\\Trading\\research\\copy\\:
 events.jsonl (every followed-wallet swap, its detection lag, missed or not), fills.jsonl (paper legs), skips.jsonl,
@@ -28,24 +33,48 @@ POSITION_EVERY = 30.0
 SETTINGS_EVERY = 3600.0
 PING_EVERY = 30.0
 SEEN_KEEP = 20000
-ALERT_ARMS = ("C1", "C1S")
 
 
 # ---- the frozen lists -> who we follow ---------------------------------------------------------------------------------------
 
-def load_roles(c1_path=None, c1s_path=None, check=C.frozen_check):
-    """{address: [role]} with role = {arm, tag, cluster, stats, start}. Each list must pass the frozen check; its forward
-    window starts at its freeze commit. C1 and its random control are followed only if discovery said C1 started."""
+CONFIG = C.HERE / "follow-config.json"           # {"lists": ["C1"]}: the frozen lists this follower follows, nothing else
+LIST_FILES = {"C1": "WALLETS-C1.json", "C1S": "WALLETS-C1S.json"}
+
+
+def load_config(path=None):
+    """The list names in follow-config.json. Only these are loaded: a WALLETS-*.json that happens to sit in the folder is
+    never read. An unknown name, an empty list or a missing file stops the follower."""
+    p = Path(path or CONFIG)
+    try:
+        names = json.loads(p.read_text(encoding="utf-8")).get("lists")
+    except (OSError, ValueError, AttributeError) as e:
+        raise SystemExit("cannot read %s: %s" % (p.name, e))
+    if not isinstance(names, list) or not names or any(n not in LIST_FILES for n in names) or len(set(names)) != len(names):
+        raise SystemExit("%s must name one or more of %s" % (p.name, sorted(LIST_FILES)))
+    return names
+
+
+def load_roles(lists=("C1",), paths=None, check=C.frozen_check):
+    """wallet -> roles from the named frozen lists only. paths: {name: path} overrides (tests). A named list that is
+    missing stops the follower: it never follows less than its config says without saying so."""
+    paths = dict(paths or {})
+    for n in lists:
+        if n not in LIST_FILES:
+            raise SystemExit("unknown list %r" % n)
+        p = Path(paths.get(n) or C.HERE / LIST_FILES[n])
+        if not p.exists():
+            raise SystemExit("%s is named in the follower's config but missing" % p.name)
+        paths[n] = p
     roles, frozen = {}, {}
-    c1_path = Path(c1_path or C.HERE / "WALLETS-C1.json")
-    c1s_path = Path(c1s_path or C.HERE / "WALLETS-C1S.json")
+    c1_path = paths.get("C1") if "C1" in lists else None
+    c1s_path = paths.get("C1S") if "C1S" in lists else None
 
     def add(w, arm, start, cluster=None):
         stats = {k: w.get(k) for k in ("runners", "early_buys", "swaps_per_day", "realized_sol", "win_share", "rules",
                                        "lead_mints", "lead_median_s") if w.get(k) is not None}
         roles.setdefault(w["address"], []).append({"arm": arm, "tag": w["tag"], "cluster": cluster, "stats": stats,
                                                    "start": start})
-    if c1_path.exists():
+    if c1_path:
         fz = check(c1_path)
         frozen["C1"] = fz
         doc = json.loads(c1_path.read_text(encoding="utf-8"))
@@ -54,7 +83,7 @@ def load_roles(c1_path=None, c1s_path=None, check=C.frozen_check):
                 add(w, "C1", fz["start"])
             for w in doc.get("random") or []:
                 add(w, "random", fz["start"])
-    if c1s_path.exists():
+    if c1s_path:
         fz = check(c1s_path)
         frozen["C1S"] = fz
         doc = json.loads(c1s_path.read_text(encoding="utf-8"))
@@ -131,18 +160,9 @@ def sol_price(http=C.http_json, clock=time.time):
 
 # ---- alerts -----------------------------------------------------------------------------------------------------------------
 
-def alert_text(role, side, symbol, mint, pool):
-    """(title, message). C1-S tags carry cluster IDs only; nothing here can hold a caller's name."""
-    title = "[PAPER COPY] %s %s %s" % (role["tag"], side.upper(), symbol)
-    st = role.get("stats") or {}
-    bits = ", ".join("%s %s" % (k, st[k]) for k in sorted(st))
-    links = ["https://dexscreener.com/solana/%s" % (pool or mint), "https://solscan.io/token/%s" % mint,
-             "https://rugcheck.xyz/tokens/%s" % mint]
-    return title, "%s\nDev stats: %s\n%s\n%s" % (title, bits or "none", "\n".join(links), C.ALERT_DISCLAIMER)
-
-
 class Alerter:
-    """ntfy pushes, at most 20 in any hour (the sent times live in state, so a restart keeps the cap)."""
+    """The desk's ntfy settings (server and topic) for the fast path's pushes (fastpath.py, 19.6). The engine itself no longer
+    pushes anything. send() is kept for the cap tests: at most 20 in any hour (the sent times live in state)."""
 
     def __init__(self, state, log, settings=C.ntfy_settings, post=None, clock=time.time):
         self.state, self.log, self.settings, self.clock = state, log, settings, clock
@@ -248,11 +268,7 @@ class Engine:
         if missed:
             self.count("missed")
             return
-        for r in roles:
-            if self.alerter and r["arm"] in ALERT_ARMS:
-                info = self.prices([s["mint"]]).get(s["mint"]) or {}
-                title, msg = alert_text(r, s["side"], info.get("symbol") or s["mint"][:6], s["mint"], info.get("pool"))
-                self.alerter.send("%s:%s:alert" % (eid, r["arm"]), title, msg)
+        for r in roles:                                 # no push here: C1's phone alerts come from the fast path only (19.6)
             if s["side"] == "buy":
                 self.plan_buy(s, r, t_det)
             else:
@@ -557,7 +573,52 @@ def refuse_live_folder():
         raise SystemExit("follow.py never runs from the live desk folder")
 
 
-def run(home=C.HOME):
+def cached_sol_usd(refresh=False):
+    """SOL/USD for the fast path: the value already in memory; refresh=True (worker thread, off the alert path) renews it."""
+    if refresh:
+        sol_price()
+    return _SOL["v"]
+
+
+def start_fast(home, h, roles, eng, log):
+    from research.copy import fastpath as F
+    fh = C.Helius(C.load_key(), rps=2)                 # its own pacer: 8 + 2 stays within 10 RPC calls/s
+
+    def post(title, message):
+        a = eng.alerter
+        if a is None:
+            return "no_alerter"
+        a.refresh()
+        if not a.topic:
+            return "no_topic"
+        try:
+            a.post(a.server, {"topic": a.topic, "title": title, "message": message, "tags": ["zap"]})
+            return "sent"
+        except Exception as e:
+            return "error: %s" % C.mask(e)
+    from research.copy import creators as CR
+    rugs = CR.call_marks(CR.Creators(fh), CR.LEDGER)   # the desk's rug ledger, read only (display and study field)
+    fast = F.FastPath(home, roles, fh.rpc, post, dex_prices, cached_sol_usd, F.symbol_lookup(fh.url, {}),
+                      lambda sig: sig in eng.state["seen"], log, rugs=rugs)
+    stop = threading.Event()
+    threading.Thread(target=fast.worker, args=(stop,), daemon=True).start()
+    st = F.FastStream(fh.wss, fast, log)
+    st.start()
+    log("fast path: %d wallets at processed" % len(fast.who))
+    return fast, st, stop, fh
+
+
+RECENT_429_S = 600
+
+
+def recent_429(*hs, now=None):
+    """Times (UTC epoch) of this process's Helius rate-limit answers in the last RECENT_429_S seconds, for state.json. The
+    desk's creator lookups (desk/memerug.py) read them and stand aside while any is there. Display only."""
+    now = time.time() if now is None else now
+    return sorted(round(t, 1) for h in hs if h is not None for t in list(getattr(h, "r429", ())) if now - t < RECENT_429_S)
+
+
+def run(home=C.HOME, fast_alerts=False):
     refuse_live_folder()
     lock = take_lock(home)
     logf = Path(home) / "follow.log"
@@ -565,7 +626,7 @@ def run(home=C.HOME):
     def log(msg):
         with open(logf, "a", encoding="utf-8") as f:
             f.write("%s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()), C.mask(msg)))
-    roles, frozen = load_roles()
+    roles, frozen = load_roles(load_config())
     if not roles:
         raise SystemExit("no frozen list to follow")
     key = C.load_key()
@@ -580,6 +641,7 @@ def run(home=C.HOME):
     q = queue.Queue()
     st = Stream(h.wss, roles, q, log)
     st.start()
+    fast = start_fast(home, h, roles, eng, log) if fast_alerts else None
     try:
         while True:
             try:
@@ -594,9 +656,13 @@ def run(home=C.HOME):
                 eng.state["last_sig"][w] = sig
             eng.tick()
             eng.state["credits"] = h.credits
+            eng.state["helius_429"] = recent_429(h, fast[3] if fast else None)
             eng.save()
     finally:
         st.stop.set()
+        if fast:
+            fast[1].stop.set()
+            fast[2].set()
         lock.close()
 
 
@@ -608,11 +674,23 @@ def status(home=C.HOME):
                       "pending": len(s.get("pending") or []), "credits": s.get("credits")}, indent=1))
 
 
+def calls(home=C.HOME):
+    from research.copy import fastpath as F
+    rows = F.read_rows(Path(home) / F.CALLS)
+    print(json.dumps({"calls": len(rows), "all": F.latency(rows), "last_50": F.latency(rows, 50)}, indent=1))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=["run", "status"])
+    ap.add_argument("what", choices=["run", "status", "calls"])
+    ap.add_argument("--fast-alerts", action="store_true")
     a = ap.parse_args(argv)
-    run() if a.what == "run" else status()
+    if a.what == "run":
+        run(fast_alerts=a.fast_alerts)
+    elif a.what == "calls":
+        calls()
+    else:
+        status()
 
 
 if __name__ == "__main__":

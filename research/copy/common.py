@@ -7,6 +7,7 @@ text before it reaches a log or an exception message. The caller-name map (C:\\T
 discover.py and only its cluster IDs and addresses leave it.
 """
 import base64
+import collections
 import hashlib
 import json
 import os
@@ -262,6 +263,7 @@ class Helius:
         self.credits = 0
         self.cap = cap
         self.post = post
+        self.r429 = collections.deque(maxlen=200)    # wall-clock times of rate-limit answers (the desk reads recent ones)
 
     def _charge(self, method, params, result):
         if method == "getTransactionsForAddress":
@@ -282,10 +284,14 @@ class Helius:
                 r = self.post(self.url, {"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
             except RuntimeError as e:
                 err = e
+                if "HTTP 429" in str(e):
+                    self.r429.append(time.time())
                 time.sleep(min(30, 2 ** i))
                 continue
             if "error" in r:
                 code = (r["error"] or {}).get("code")
+                if code in (-32429, 429):
+                    self.r429.append(time.time())
                 err = RuntimeError(mask("%s error %s: %s" % (method, code, (r["error"] or {}).get("message"))))
                 if code in (-32429, 429, -32005, -32603):
                     time.sleep(min(30, 2 ** i))

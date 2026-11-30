@@ -227,6 +227,12 @@ class Server(DemoCase):
         code, body = self.call("/")
         self.assertIn(b"Trading Desk", body)
 
+    def test_local_page_privacy_headers(self):
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/", timeout=10) as response:
+            self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
+            self.assertEqual(response.headers["Referrer-Policy"], "no-referrer")
+            self.assertIn("frame-ancestors 'none'", response.headers["Content-Security-Policy"])
+
     def test_guards(self):
         self.assertEqual(self.call("/api/skip", {"signal_id": 1}, headers={"Content-Type": "application/json"})[0], 403)
         self.assertEqual(self.call("/api/skip", {"signal_id": 1}, headers={"Content-Type": "text/plain", "X-Desk": "1"})[0], 403)
@@ -241,6 +247,12 @@ class Server(DemoCase):
         self.assertEqual(code, 400)
         self.assertNotIn(b"pressed Send", body)
         self.assertEqual(self.call("/api/seen", {"id": 1})[0], 200)
+
+    def test_json_media_type_allows_charset_and_mixed_case(self):
+        code, _ = self.call("/api/seen", {"id": 1}, headers={
+            "X-Desk": "1", "Content-Type": "Application/JSON; charset=UTF-8",
+        })
+        self.assertEqual(code, 200)
 
     def test_scan_and_settings_over_http(self):
         code, body = self.call("/api/scan", {})

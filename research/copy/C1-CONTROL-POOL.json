@@ -1,0 +1,4886 @@
+{
+ "n": 696,
+ "pool": [
+  {
+   "address": "12jw6AVP55Ni3jRHBM4YCJ9Zob7MfdyYWYBnupDWf9nC",
+   "quintile": 3,
+   "realized_sol": -8.833949,
+   "runners": 5,
+   "swaps_per_day": 166.11
+  },
+  {
+   "address": "14FGX9MYJ2JXKEJwWuwuBVW9o6WZbrY4WeKWjd4kggQL",
+   "quintile": 2,
+   "realized_sol": -0.474042,
+   "runners": 6,
+   "swaps_per_day": 97.09
+  },
+  {
+   "address": "14ZCqAyjoBCmcxSE8Yj2GzdDC1Jd6BxbSSRmQJRQLhq3",
+   "quintile": 3,
+   "realized_sol": -3.820058,
+   "runners": 6,
+   "swaps_per_day": 185.594
+  },
+  {
+   "address": "14kJZXoYJeb255etFdoTsRBUHMaieMNNRuqg7BNzRoSg",
+   "quintile": 0,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 0.0
+  },
+  {
+   "address": "22r47c5sQ4BaiVCAeKzQ6WxRNa92PqCcFpeVEQfkjUNx",
+   "quintile": 2,
+   "realized_sol": -5.810337,
+   "runners": 5,
+   "swaps_per_day": 84.871
+  },
+  {
+   "address": "23tnWKQfyBkWoefDU54Y3u9Esn2bE5AsZH2gqDdh2Rb5",
+   "quintile": 3,
+   "realized_sol": -4.0694,
+   "runners": 7,
+   "swaps_per_day": 163.137
+  },
+  {
+   "address": "24Z1zNQG7Rug59dP7uRm5QkuJ79NQ7rumdAuT9RbBAE2",
+   "quintile": 0,
+   "realized_sol": -0.002925,
+   "runners": 1,
+   "swaps_per_day": 1.321
+  },
+  {
+   "address": "26FN6ecVLMuJfXrr7XpGQWTk3cKE2pNf63rgc6w4aE6Y",
+   "quintile": 2,
+   "realized_sol": -3.74627,
+   "runners": 3,
+   "swaps_per_day": 52.178
+  },
+  {
+   "address": "28QMv8KvnVwd759pEfoM6VHkEUc4VwzcEV2F7FpXPkDw",
+   "quintile": 3,
+   "realized_sol": -0.641352,
+   "runners": 5,
+   "swaps_per_day": 117.234
+  },
+  {
+   "address": "299YR6cbYr2mtRZEvwETZRqSzozGDUv4147ZvMAdxJea",
+   "quintile": 3,
+   "realized_sol": -0.013377,
+   "runners": 17,
+   "swaps_per_day": 103.695
+  },
+  {
+   "address": "2DeKr1bekyGLS37HsP9gmGJKH4W3S4jGdvSP8M54t2Bq",
+   "quintile": 2,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 55.48
+  },
+  {
+   "address": "2ERN1jHs9j7Fw4NNLw6F1yqEbswJX6u9E8zv3fGh6oyX",
+   "quintile": 4,
+   "realized_sol": -6.424771,
+   "runners": 5,
+   "swaps_per_day": 381.094
+  },
+  {
+   "address": "2EWRJyQWvUTqG3RFR2jShn9xKyRgy4XE1aEinvkosnpQ",
+   "quintile": 0,
+   "realized_sol": -5.9e-05,
+   "runners": 1,
+   "swaps_per_day": 0.991
+  },
+  {
+   "address": "2Ftx367NL7nAY4WUyJTMeQ1DjNpwnypqnuKTAydrRQgJ",
+   "quintile": 3,
+   "realized_sol": -0.70397,
+   "runners": 10,
+   "swaps_per_day": 106.997
+  },
+  {
+   "address": "2GGhTopTiEVBHqfgnVv5yLr1nGVMhLxzLtZph6oYu4sQ",
+   "quintile": 1,
+   "realized_sol": -0.03697,
+   "runners": 10,
+   "swaps_per_day": 40.289
+  },
+  {
+   "address": "2JEkTousRhkMbrE36qsVPssbyb7c7GkG9TPWKsJgack1",
+   "quintile": 4,
+   "realized_sol": -1.856076,
+   "runners": 11,
+   "swaps_per_day": 694.16
+  },
+  {
+   "address": "2JPRwTNUYBmQrX9jzu3MvMNqqAs3VRSq3owHZXQu5oaW",
+   "quintile": 3,
+   "realized_sol": -0.328352,
+   "runners": 6,
+   "swaps_per_day": 156.202
+  },
+  {
+   "address": "2LHt65sZQjYDFBmE9uoeoUHgoLPj6dRw6EQ3LnNa1s4Q",
+   "quintile": 1,
+   "realized_sol": -0.063614,
+   "runners": 5,
+   "swaps_per_day": 28.07
+  },
+  {
+   "address": "2M7hJq5p6RskjqzsLQn6YEhBjBVCidcUD4V7ZETtiwoL",
+   "quintile": 2,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 54.819
+  },
+  {
+   "address": "2NFVEMjJbYuxxd3kACRZF9bLjMtLfhQtV6srdN3csiRX",
+   "quintile": 3,
+   "realized_sol": -15.172565,
+   "runners": 6,
+   "swaps_per_day": 169.412
+  },
+  {
+   "address": "2P2t5CLzTQmCVoLsQkJAftaQEJbM64yvnHTWXXLSkD9y",
+   "quintile": 4,
+   "realized_sol": -0.251274,
+   "runners": 2,
+   "swaps_per_day": 220.269
+  },
+  {
+   "address": "2PPr13nE8wK9sALGxTnPpmRyaq3NtTFJyCTtpocT21BG",
+   "quintile": 1,
+   "realized_sol": -0.780686,
+   "runners": 5,
+   "swaps_per_day": 40.949
+  },
+  {
+   "address": "2Q7LeXDDuDdeoYSNBjZk7HPG1FnX8vA95KtxYosudn2C",
+   "quintile": 0,
+   "realized_sol": -0.076069,
+   "runners": 1,
+   "swaps_per_day": 2.642
+  },
+  {
+   "address": "2UrA8ZhMKK11R587vyhY5Nm4GwirTDZ6f6CAb4kZdAm4",
+   "quintile": 2,
+   "realized_sol": -5.705565,
+   "runners": 8,
+   "swaps_per_day": 93.127
+  },
+  {
+   "address": "2W3UaU2sVd8d2LgFu4yavQ3kezW6sT3DSTNJrcsU4VnM",
+   "quintile": 4,
+   "realized_sol": -28.465834,
+   "runners": 7,
+   "swaps_per_day": 295.563
+  },
+  {
+   "address": "2WWWMvhWm3jchjFdKm25cwwGLAnfpRjVXJJKn8nDPs7m",
+   "quintile": 1,
+   "realized_sol": -0.234038,
+   "runners": 1,
+   "swaps_per_day": 14.861
+  },
+  {
+   "address": "2aUShB7SWAZitasxcU9CFtbQdei3S9YB321G2h6szhFk",
+   "quintile": 4,
+   "realized_sol": -12.216966,
+   "runners": 9,
+   "swaps_per_day": 351.703
+  },
+  {
+   "address": "2bWzzj6LXckWhk9d1EeLGn6JmhYPb3kopCyTJs3phRyc",
+   "quintile": 2,
+   "realized_sol": -2.844208,
+   "runners": 1,
+   "swaps_per_day": 67.699
+  },
+  {
+   "address": "2bscFekFE7a4ePVQWnsjzTk9onZHigN75Ca9xGMZgoK2",
+   "quintile": 4,
+   "realized_sol": -2.688671,
+   "runners": 5,
+   "swaps_per_day": 296.223
+  },
+  {
+   "address": "2ci5mdVrNUoY496WabQUyHNHToVEzRU8Pyg2AipWaQJw",
+   "quintile": 4,
+   "realized_sol": -4.009238,
+   "runners": 27,
+   "swaps_per_day": 433.602
+  },
+  {
+   "address": "2damH5pQvUxNQsc9PqghNdxAhnAVJmmEPM6DAHt6c57K",
+   "quintile": 4,
+   "realized_sol": -0.311202,
+   "runners": 6,
+   "swaps_per_day": 283.344
+  },
+  {
+   "address": "2dweQn9pMH4H4vHQhZAf7HUNT8E8sRsduuUZE4L4KCBv",
+   "quintile": 4,
+   "realized_sol": -2.701265,
+   "runners": 6,
+   "swaps_per_day": 247.678
+  },
+  {
+   "address": "2eF336hkJWgXHp22yHBLahvUNgGiTjYvrTsPvC5tZnfC",
+   "quintile": 0,
+   "realized_sol": -0.079366,
+   "runners": 1,
+   "swaps_per_day": 1.651
+  },
+  {
+   "address": "2eHPRidLJrygD1gG54vGuxFpTXcLHX5CEkVBmJL6ecDY",
+   "quintile": 0,
+   "realized_sol": -0.007792,
+   "runners": 1,
+   "swaps_per_day": 3.963
+  },
+  {
+   "address": "2fntBaJmHxjgS2PmUzgPj2gxTwN2Wwqi8dHsLRfwtTUT",
+   "quintile": 0,
+   "realized_sol": -0.08942,
+   "runners": 1,
+   "swaps_per_day": 1.651
+  },
+  {
+   "address": "2fwBpWWAkrgXUiHh1zVCx66xiqdoxatjeC1DkAuLVBH2",
+   "quintile": 2,
+   "realized_sol": -0.739248,
+   "runners": 5,
+   "swaps_per_day": 66.708
+  },
+  {
+   "address": "2hSFbd4stezMW5qL8GZSwfmDdQ1FxZAN8FePuUwRe421",
+   "quintile": 4,
+   "realized_sol": -2.53613,
+   "runners": 6,
+   "swaps_per_day": 282.684
+  },
+  {
+   "address": "2iZ5ptYwEnPkZJiemm4ariefVgN5gxqJFySD7nrHaKHC",
+   "quintile": 0,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 0.33
+  },
+  {
+   "address": "2ifHqPM31GzCCDNQuHuBWWwH2HvMCCF7AkWkmtfnHLFt",
+   "quintile": 2,
+   "realized_sol": -0.322214,
+   "runners": 9,
+   "swaps_per_day": 67.699
+  },
+  {
+   "address": "2jkKzLticoV7KjNN41S1vBjVo1aPDzDEhbbXoRe1pkdc",
+   "quintile": 3,
+   "realized_sol": -3.671029,
+   "runners": 6,
+   "swaps_per_day": 131.104
+  },
+  {
+   "address": "2kB2h7DXtfvT1xXA1Q6GpRJgHrYTCxM1KkC4zLeZwwrx",
+   "quintile": 0,
+   "realized_sol": -0.918618,
+   "runners": 1,
+   "swaps_per_day": 2.312
+  },
+  {
+   "address": "2kRLRmaE66cVasHb1Gxv7Q9KMg4xWBE3dJzMzqrmvXg6",
+   "quintile": 0,
+   "realized_sol": 0.362718,
+   "runners": 1,
+   "swaps_per_day": 2.642
+  },
+  {
+   "address": "2mD2V5Pnojki2xUNc34Uyw1WmtMoc74hVSrv4P2zHVe6",
+   "quintile": 1,
+   "realized_sol": -3.01326,
+   "runners": 5,
+   "swaps_per_day": 42.601
+  },
+  {
+   "address": "2oHdovNti5wZvXLBFe3fyyJKjdZVzuzKShMvrD7jLwB5",
+   "quintile": 4,
+   "realized_sol": -0.662703,
+   "runners": 6,
+   "swaps_per_day": 200.785
+  },
+  {
+   "address": "2oZbpY8yQYJoNkccA9BkvJ2LT2gBh2Uo4XbTByHyUsid",
+   "quintile": 4,
+   "realized_sol": -1.125776,
+   "runners": 12,
+   "swaps_per_day": 532.013
+  },
+  {
+   "address": "2p43BLuhaSEtgUqBYWZddLzWw5axMLW4vFH5DsjNZ5Nv",
+   "quintile": 4,
+   "realized_sol": -0.608235,
+   "runners": 5,
+   "swaps_per_day": 195.831
+  },
+  {
+   "address": "2rioswXVBeFxyU6t3R2bXQnnrnYoww8Pq63b1w4LhpTQ",
+   "quintile": 4,
+   "realized_sol": -1.281731,
+   "runners": 14,
+   "swaps_per_day": 782.664
+  },
+  {
+   "address": "2uMx1pLWQbWrjEHaPu64gQ5NyBdhyVC7oBc5SQqjjgpf",
+   "quintile": 1,
+   "realized_sol": -0.181397,
+   "runners": 5,
+   "swaps_per_day": 25.428
+  },
+  {
+   "address": "2vZU1YxDmmrk3advCTrvDTfvkghzASN6zeyLTRppegmj",
+   "quintile": 4,
+   "realized_sol": -27.423651,
+   "runners": 5,
+   "swaps_per_day": 446.482
+  },
+  {
+   "address": "2xgpmgUgcxKBzy83MdPoUbkrV5JRcuvKyTNx5hRw5Ami",
+   "quintile": 1,
+   "realized_sol": -20.568412,
+   "runners": 5,
+   "swaps_per_day": 24.438
+  },
+  {
+   "address": "2y5scbRfUb2bnUzZ1tdfQ1BxZp5WQx1N9bLfj3yEcvee",
+   "quintile": 2,
+   "realized_sol": -0.173469,
+   "runners": 5,
+   "swaps_per_day": 57.461
+  },
+  {
+   "address": "2zLmEtNSNvbD59T8boCdgJwVUUVYdTZ3mManNZLBu6BR",
+   "quintile": 3,
+   "realized_sol": -12.779671,
+   "runners": 5,
+   "swaps_per_day": 125.16
+  },
+  {
+   "address": "2zMj6wNqNKSa3dG8ioUDi71P2uijKiojLwEizVGKWRjG",
+   "quintile": 4,
+   "realized_sol": -3.202689,
+   "runners": 13,
+   "swaps_per_day": 689.867
+  },
+  {
+   "address": "2zpfLYbtojC1LqbZ1aHHWhPVy82o2FPAgeZnqGXWZe2S",
+   "quintile": 3,
+   "realized_sol": -1.934101,
+   "runners": 7,
+   "swaps_per_day": 127.472
+  },
+  {
+   "address": "314LfsfVeEtEkxwrUz7J2HUNDypq9CE3Jm5MkAMBtano",
+   "quintile": 3,
+   "realized_sol": -4.421405,
+   "runners": 8,
+   "swaps_per_day": 131.765
+  },
+  {
+   "address": "32oGrSRLLWtuPZRzMRr71waVG7SjTuyBjpMJko5WuLtF",
+   "quintile": 4,
+   "realized_sol": -0.035212,
+   "runners": 8,
+   "swaps_per_day": 221.92
+  },
+  {
+   "address": "32pR6Q1UjuPyhmgXaSd947zTjELCnyqxTaW1EX4y369i",
+   "quintile": 1,
+   "realized_sol": -1.023017,
+   "runners": 6,
+   "swaps_per_day": 28.731
+  },
+  {
+   "address": "33ZfzCKidRewszV3JrHmumhVd4Y2RNMzGX7aX18W4Q1x",
+   "quintile": 0,
+   "realized_sol": -0.011683,
+   "runners": 1,
+   "swaps_per_day": 0.66
+  },
+  {
+   "address": "34oVvhjdE6Acyh972zv9tgPiFAD7tQMwP2Wun5rYRBC1",
+   "quintile": 0,
+   "realized_sol": 1.443734,
+   "runners": 1,
+   "swaps_per_day": 0.66
+  },
+  {
+   "address": "35jeoFqSfyCDFtejKTSpoDn6wh7camUvcjrG6sT2gW7t",
+   "quintile": 2,
+   "realized_sol": -0.978614,
+   "runners": 5,
+   "swaps_per_day": 94.448
+  },
+  {
+   "address": "35zPErzmjFX7agCcfD42ykiaw3bdD8pP89FnBLGh5P3A",
+   "quintile": 2,
+   "realized_sol": -6.887556,
+   "runners": 5,
+   "swaps_per_day": 92.797
+  },
+  {
+   "address": "36aLovs5RDvmPfieXNvW4ChJvFT3UMRv6FqfS6w11S6k",
+   "quintile": 0,
+   "realized_sol": -0.671897,
+   "runners": 1,
+   "swaps_per_day": 0.66
+  },
+  {
+   "address": "38yTQEoNECsvU2EER9sWn8wX7dGCVcXXLM9yMSssCb3j",
+   "quintile": 0,
+   "realized_sol": 0.104978,
+   "runners": 1,
+   "swaps_per_day": 4.954
+  },
+  {
+   "address": "3DEinABTZtUsv7BvCbkaBufThRQUZg45c5Ezn5CZz3C8",
+   "quintile": 1,
+   "realized_sol": -0.975112,
+   "runners": 1,
+   "swaps_per_day": 8.586
+  },
+  {
+   "address": "3GuLpxqwFmmsdKgowE1b6eckHXSfP8M1sp8Ut3CmNVU6",
+   "quintile": 1,
+   "realized_sol": -0.066966,
+   "runners": 2,
+   "swaps_per_day": 16.842
+  },
+  {
+   "address": "3JPgcrpn7yvfzmTum4fhK4N6tCLK5fKHZZui1fzNPPmd",
+   "quintile": 3,
+   "realized_sol": -7.981378,
+   "runners": 5,
+   "swaps_per_day": 108.648
+  },
+  {
+   "address": "3Je3hoqvqkDzedP6Qq7Grz6EjNpEN5G3oWQnbzXurdau",
+   "quintile": 1,
+   "realized_sol": -0.070685,
+   "runners": 1,
+   "swaps_per_day": 21.796
+  },
+  {
+   "address": "3LaPNnY9F5gBwwfSvaWcBFMnpdVbB61zTCGDYsDHRa7i",
+   "quintile": 1,
+   "realized_sol": 0.048971,
+   "runners": 1,
+   "swaps_per_day": 6.275
+  },
+  {
+   "address": "3Q8tL968zma9mQxcDdAxBSjhEcstjF2XRwSbEhK8BhyD",
+   "quintile": 1,
+   "realized_sol": -0.786366,
+   "runners": 5,
+   "swaps_per_day": 38.968
+  },
+  {
+   "address": "3RK381kpHGHfePyZtBCyskmHg52XwsEKZ5k3YyYZPzYU",
+   "quintile": 1,
+   "realized_sol": -9.802274,
+   "runners": 5,
+   "swaps_per_day": 25.428
+  },
+  {
+   "address": "3UJZ3zut98peboqj3qbjzUdPqgnuRfkRJbE5Q8LFWJ4w",
+   "quintile": 0,
+   "realized_sol": -0.002894,
+   "runners": 1,
+   "swaps_per_day": 0.66
+  },
+  {
+   "address": "3XUsvW786LzPWoE2ie2VRJumkuWz3CR33Gzd43nV56As",
+   "quintile": 0,
+   "realized_sol": -0.096332,
+   "runners": 1,
+   "swaps_per_day": 1.981
+  },
+  {
+   "address": "3Y7thjY4SqChKcg6cSE5vsUhSkBF8FUKywi9uDhP7faK",
+   "quintile": 4,
+   "realized_sol": -0.643564,
+   "runners": 15,
+   "swaps_per_day": 238.432
+  },
+  {
+   "address": "3a9WXKcSs9BEMVTaBJCBfv1VGSxZUFZCKyWfspfcLyMn",
+   "quintile": 0,
+   "realized_sol": -1.331149,
+   "runners": 1,
+   "swaps_per_day": 5.284
+  },
+  {
+   "address": "3aFX6aN6sFxELHjbXFywUqiSYsfGieqE3AoTW3MJu6dC",
+   "quintile": 3,
+   "realized_sol": -2.997787,
+   "runners": 7,
+   "swaps_per_day": 180.97
+  },
+  {
+   "address": "3aHBEnWC2cgHk3FHkVVECndWB8kbHfie3UGGgfsAnERA",
+   "quintile": 4,
+   "realized_sol": -0.120401,
+   "runners": 6,
+   "swaps_per_day": 542.581
+  },
+  {
+   "address": "3abrTzmSGjEdmVYeZCSyUQZ72j3xegyFWr1LcYXQEmnJ",
+   "quintile": 4,
+   "realized_sol": -1.096728,
+   "runners": 6,
+   "swaps_per_day": 203.757
+  },
+  {
+   "address": "3aeqSh2mEv3uhHBQATkkeU2r9gu8Trm8cfr4rzfR1EpW",
+   "quintile": 2,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 54.159
+  },
+  {
+   "address": "3aq37HEHc7ZHEQGrDXe43jUx6o3CvdmWFGFswiS7k1Xt",
+   "quintile": 4,
+   "realized_sol": -10.267522,
+   "runners": 10,
+   "swaps_per_day": 419.732
+  },
+  {
+   "address": "3cpvfC2FGCTUV7Z3mtrQPLNen8mm5g54jLu6anhnY9kz",
+   "quintile": 1,
+   "realized_sol": -0.047915,
+   "runners": 1,
+   "swaps_per_day": 22.126
+  },
+  {
+   "address": "3dpALkRYRGeFtKoeyNdbD9eGj3vkjz27Kpfru8VhPKwP",
+   "quintile": 0,
+   "realized_sol": -8.796071,
+   "runners": 1,
+   "swaps_per_day": 2.972
+  },
+  {
+   "address": "3fWG4afTZnd9Se11LeEmYM9WbEbTaUbTaEDAaTzkPG6X",
+   "quintile": 2,
+   "realized_sol": -12.721865,
+   "runners": 5,
+   "swaps_per_day": 67.038
+  },
+  {
+   "address": "3hvS3pcLSqGmqmHizZ885Hmor61CGhLZu5WBRo16vbRa",
+   "quintile": 3,
+   "realized_sol": -7.315937,
+   "runners": 6,
+   "swaps_per_day": 112.611
+  },
+  {
+   "address": "3i3Bjfb48jt1EZUaXxTxChwQRUPRJhXzcJA8BS7Y1Vqh",
+   "quintile": 0,
+   "realized_sol": -0.064107,
+   "runners": 1,
+   "swaps_per_day": 1.981
+  },
+  {
+   "address": "3iynRWXVw4N3cnXWnzMsyybVGcw4J1KWmsCcY7jbJov4",
+   "quintile": 1,
+   "realized_sol": -0.129814,
+   "runners": 1,
+   "swaps_per_day": 6.935
+  },
+  {
+   "address": "3k2f2Qp5tHFw1pNDuCUf8HjWrusK5USMPNAJ9bGfpP4V",
+   "quintile": 2,
+   "realized_sol": -0.853485,
+   "runners": 7,
+   "swaps_per_day": 51.517
+  },
+  {
+   "address": "3kUYSWfV6RoQnJWszaUXnMiuAaztqfC5tmEGgCF9JGu8",
+   "quintile": 4,
+   "realized_sol": -1.545803,
+   "runners": 3,
+   "swaps_per_day": 263.86
+  },
+  {
+   "address": "3kq6RtTAbaQfn5rumQV8rsCqviTLMh5bQRVaH3NxCENP",
+   "quintile": 1,
+   "realized_sol": -7.432912,
+   "runners": 1,
+   "swaps_per_day": 6.275
+  },
+  {
+   "address": "3radq8bJkHNZGaUjd9rQExqRYQBRQL4wqsZvCyLysAs8",
+   "quintile": 0,
+   "realized_sol": -0.045078,
+   "runners": 1,
+   "swaps_per_day": 1.651
+  },
+  {
+   "address": "3sBswrbqybRkLvPLSas9RzFBnCUy1D2Lm9baM32vvH82",
+   "quintile": 0,
+   "realized_sol": 2.356133,
+   "runners": 1,
+   "swaps_per_day": 1.321
+  },
+  {
+   "address": "3sCpghyrYrsuW5wMyzaNwruCE9nnLF1pUXsk26969Pk8",
+   "quintile": 3,
+   "realized_sol": -0.477006,
+   "runners": 1,
+   "swaps_per_day": 131.435
+  },
+  {
+   "address": "3sEvQQxxGDDJmBCwgX36TuJHw7PFX5RyjYGBcEtc6tn3",
+   "quintile": 0,
+   "realized_sol": 1.318407,
+   "runners": 1,
+   "swaps_per_day": 1.321
+  },
+  {
+   "address": "3wjbZrzvPNWpjLws3JiRgs9Udg1tz6wJdCZtZkFZVuSv",
+   "quintile": 0,
+   "realized_sol": -0.033549,
+   "runners": 1,
+   "swaps_per_day": 4.954
+  },
+  {
+   "address": "3xexGKTc6yyqbv1i83pc15EnTHEBxVnjr3AyAXD7nEG5",
+   "quintile": 3,
+   "realized_sol": -1.314532,
+   "runners": 5,
+   "swaps_per_day": 180.97
+  },
+  {
+   "address": "3yBk6NXKuRjNh1N5kDfvHgsZE8sBeeFYMz9e8m1vi8f7",
+   "quintile": 1,
+   "realized_sol": -0.066901,
+   "runners": 1,
+   "swaps_per_day": 9.907
+  },
+  {
+   "address": "3yNCqcGrB3GGgkxtKsUFyPiRsEpNA3x7Eh6YE2zjBAGy",
+   "quintile": 0,
+   "realized_sol": -0.012785,
+   "runners": 1,
+   "swaps_per_day": 0.66
+  },
+  {
+   "address": "3ygJJGL2ba7MqbjPEut1UWXbetKjfE2GaXEwww5xiRgp",
+   "quintile": 2,
+   "realized_sol": -5.402415,
+   "runners": 5,
+   "swaps_per_day": 69.68
+  },
+  {
+   "address": "3z5xtsmdU3wT5GipjuEoySWL6gpJQECjZ35Ui39a1jPk",
+   "quintile": 2,
+   "realized_sol": -0.320101,
+   "runners": 10,
+   "swaps_per_day": 76.615
+  },
+  {
+   "address": "41Uo8hyrNL6Jrkp21c87UaoF6wPtenJ4sfc5CeheSZgf",
+   "quintile": 1,
+   "realized_sol": -0.045396,
+   "runners": 1,
+   "swaps_per_day": 16.842
+  },
+  {
+   "address": "42E5KpHCQC84RMzmo9DeCaz8a1Z9jfTRG3jr4moq3mfX",
+   "quintile": 4,
+   "realized_sol": -1.350991,
+   "runners": 7,
+   "swaps_per_day": 238.762
+  },
+  {
+   "address": "43cSDm7bPeYwFaWPjGPBd1qaKhwQgNTED5EhbRsBb9fK",
+   "quintile": 2,
+   "realized_sol": -20.529647,
+   "runners": 6,
+   "swaps_per_day": 84.211
+  },
+  {
+   "address": "45pzWqw8ic7qmafsRrZF5a9cVKWTwh9hwEx71zzbVvZy",
+   "quintile": 1,
+   "realized_sol": -0.153545,
+   "runners": 1,
+   "swaps_per_day": 29.391
+  },
+  {
+   "address": "46gveR18d4jnrzXgm4yjaWFHsocC5t8t7NvkjTqcnsPZ",
+   "quintile": 0,
+   "realized_sol": -0.006548,
+   "runners": 1,
+   "swaps_per_day": 0.991
+  },
+  {
+   "address": "4AufoJdJBgMfev5feAgFiXwmsQRxZgtCaT1zVdWV7dhB",
+   "quintile": 4,
+   "realized_sol": -21.375387,
+   "runners": 5,
+   "swaps_per_day": 270.795
+  },
+  {
+   "address": "4CUmxNpsfrYFujNTSZgm4RPDALorpxwnaPxPrhrTJUyt",
+   "quintile": 0,
+   "realized_sol": -0.006943,
+   "runners": 1,
+   "swaps_per_day": 1.321
+  },
+  {
+   "address": "4Ek9TvA8mzgmUztcivERd8Gg8oSg2fkHVZxZ2WFmbrev",
+   "quintile": 1,
+   "realized_sol": -0.001716,
+   "runners": 1,
+   "swaps_per_day": 15.191
+  },
+  {
+   "address": "4LeJoh4krBGz2dWPPKgz9JJ8aUneBfCRfsYgMpbCz6J9",
+   "quintile": 4,
+   "realized_sol": -1.73193,
+   "runners": 5,
+   "swaps_per_day": 323.303
+  },
+  {
+   "address": "4MG18NCHJnYEXE7wJaGSvU6q6FngwfRFxojkp1U9xcs3",
+   "quintile": 0,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 0.0
+  },
+  {
+   "address": "4NPiD3g6naxQv9bAdDNpbVaM6f3MKkRq5zK1jbHmdN5C",
+   "quintile": 2,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 53.829
+  },
+  {
+   "address": "4NwuSkbrUPWsXMo4PwpynuNs8JjZQDN4N8hFACs2CpaP",
+   "quintile": 2,
+   "realized_sol": -1.747091,
+   "runners": 5,
+   "swaps_per_day": 81.899
+  },
+  {
+   "address": "4PEDUuPzktv22aVHSDCT1din5TNuDiKurjUTZqRvbGoj",
+   "quintile": 2,
+   "realized_sol": -15.359014,
+   "runners": 5,
+   "swaps_per_day": 44.582
+  },
+  {
+   "address": "4PLT5svdDX1zPfJxrETBmHMVKMQSSK6wHyngDWXZPvHb",
+   "quintile": 4,
+   "realized_sol": -1.458278,
+   "runners": 8,
+   "swaps_per_day": 580.228
+  },
+  {
+   "address": "4QRTn2yvzLKfcSZ5NNRDz7mohr9djkFmydAdB178f2xQ",
+   "quintile": 3,
+   "realized_sol": -2.393406,
+   "runners": 5,
+   "swaps_per_day": 136.058
+  },
+  {
+   "address": "4RFDZtEB9rfPCb6wPHchCmQCZPZrTQ31bVqxAMVqVKVx",
+   "quintile": 1,
+   "realized_sol": -0.060636,
+   "runners": 1,
+   "swaps_per_day": 17.833
+  },
+  {
+   "address": "4RcusSgFwhyspCUcFfKTs9dWMv1qqRTQqAW89LHQG1ey",
+   "quintile": 2,
+   "realized_sol": -11.918603,
+   "runners": 6,
+   "swaps_per_day": 96.099
+  },
+  {
+   "address": "4VmMGbhafsUmzX4q7pTNbzarbZGBbfrjCeHnCueLposL",
+   "quintile": 1,
+   "realized_sol": -0.221936,
+   "runners": 5,
+   "swaps_per_day": 19.154
+  },
+  {
+   "address": "4X9Fnnzsj8MerWUWUAZkyKJMJHBauENnEEoapokEUqXv",
+   "quintile": 3,
+   "realized_sol": -6.583745,
+   "runners": 6,
+   "swaps_per_day": 142.663
+  },
+  {
+   "address": "4ZzciZPShJFthYaMG1nHxqNv6KySdYbjaW9jWA3Kvi6Q",
+   "quintile": 3,
+   "realized_sol": -3.756749,
+   "runners": 6,
+   "swaps_per_day": 185.263
+  },
+  {
+   "address": "4aPAi65Skz1f7LTGByCkn5gfnYBtXw2xWXFawczXBYaE",
+   "quintile": 3,
+   "realized_sol": -1.366627,
+   "runners": 5,
+   "swaps_per_day": 126.811
+  },
+  {
+   "address": "4brQVMcQonyweiuVEA9GW88gouGqwq1P1cJx3vN2S6z3",
+   "quintile": 4,
+   "realized_sol": -4.107141,
+   "runners": 7,
+   "swaps_per_day": 218.948
+  },
+  {
+   "address": "4buEJmLxZpGT4JAhAqy5n9JhEC3rp9Tx4Dwxd5PYXing",
+   "quintile": 4,
+   "realized_sol": -4.282015,
+   "runners": 5,
+   "swaps_per_day": 326.935
+  },
+  {
+   "address": "4c7ee4ZiAQ1KSBsMS8ctyaTJG67Krw7v8C9iezytCC32",
+   "quintile": 0,
+   "realized_sol": -6.441742,
+   "runners": 1,
+   "swaps_per_day": 3.633
+  },
+  {
+   "address": "4dG9vNdWv2ip99ijvPXkTwdLnuXa59ffKRiLzQhJrNLF",
+   "quintile": 2,
+   "realized_sol": -3.397862,
+   "runners": 5,
+   "swaps_per_day": 81.899
+  },
+  {
+   "address": "4fQwiihRXH5pmk431CsYHFJQEJwCuXrk73t3iEjqa6ok",
+   "quintile": 4,
+   "realized_sol": -0.205375,
+   "runners": 10,
+   "swaps_per_day": 295.233
+  },
+  {
+   "address": "4h752nriVsqKJMPfuYQ6c43x5yxn2ze5z6x4fM71mJMe",
+   "quintile": 0,
+   "realized_sol": -0.002925,
+   "runners": 1,
+   "swaps_per_day": 1.321
+  },
+  {
+   "address": "4hmdruygpkaRJRNQdQoJxi2padhBio6pASYmc9XZ8oJ5",
+   "quintile": 4,
+   "realized_sol": -1.18912,
+   "runners": 6,
+   "swaps_per_day": 509.227
+  },
+  {
+   "address": "4ifMeKmMhaBYiSkcj9zqsVAkpsFCsQfWTvZzxyVPZyYc",
+   "quintile": 2,
+   "realized_sol": -4.548652,
+   "runners": 5,
+   "swaps_per_day": 92.136
+  },
+  {
+   "address": "4ioa1hgb15AcSyWgR9wTcvH4X6MPAHQJTbiwHdEaVCUk",
+   "quintile": 0,
+   "realized_sol": -0.002436,
+   "runners": 1,
+   "swaps_per_day": 0.66
+  },
+  {
+   "address": "4mr6afnNyiiGYTAHSvFoyBJLpXqjK9HG5uxDuWSqFDUC",
+   "quintile": 4,
+   "realized_sol": -7.577875,
+   "runners": 12,
+   "swaps_per_day": 356.657
+  },
+  {
+   "address": "4n1cuKwPPKStuDkmHKwCeiyk6aCKNyJPmNybjdRq7tJw",
+   "quintile": 3,
+   "realized_sol": -0.241294,
+   "runners": 13,
+   "swaps_per_day": 173.045
+  },
+  {
+   "address": "4q5xNzpzuj7y1FgSov1hdo2LanofS1AkLTrZMbSFaeyg",
+   "quintile": 2,
+   "realized_sol": -0.36671,
+   "runners": 5,
+   "swaps_per_day": 97.42
+  },
+  {
+   "address": "4sKCxWoB8Nk3QA3iX1RuBv4nKwYv2E4iNzBoZ6knJyGk",
+   "quintile": 1,
+   "realized_sol": -8.543959,
+   "runners": 5,
+   "swaps_per_day": 35.996
+  },
+  {
+   "address": "4vU2wWwaCukA9VJbBkzG94QQxme5ABQYghukuBYYmtP9",
+   "quintile": 2,
+   "realized_sol": -0.646811,
+   "runners": 2,
+   "swaps_per_day": 64.396
+  },
+  {
+   "address": "4xPGRcEUrsX9DMUAo8HH2K9SA77jPzrB1chAKrYP8p9t",
+   "quintile": 3,
+   "realized_sol": -2.674505,
+   "runners": 8,
+   "swaps_per_day": 140.021
+  },
+  {
+   "address": "4xWxgaDCf7F2jiLSLNDxtkgU2TuioCxnhg4RTa8fj7fy",
+   "quintile": 4,
+   "realized_sol": -1.85564,
+   "runners": 5,
+   "swaps_per_day": 460.352
+  },
+  {
+   "address": "51CBuvrUPmCFb4UNS5RQRpW4xkRAvsebRtmEhsUZhzhn",
+   "quintile": 3,
+   "realized_sol": -19.536326,
+   "runners": 9,
+   "swaps_per_day": 126.811
+  },
+  {
+   "address": "51EKa1YZp5PiZaXsMCECPkrTNHUSNChMz9j8gcUypyrv",
+   "quintile": 0,
+   "realized_sol": -0.0015,
+   "runners": 1,
+   "swaps_per_day": 1.321
+  },
+  {
+   "address": "51sJzx3gnfVedvc7SyLLfEAnJQdjREm6WJKY3A7wE5gU",
+   "quintile": 1,
+   "realized_sol": -1.503702,
+   "runners": 1,
+   "swaps_per_day": 25.098
+  },
+  {
+   "address": "51zK2uBUYibTt74uXycPGgKotJbL39kPN4mhq5i44XH7",
+   "quintile": 0,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 0.33
+  },
+  {
+   "address": "537NtBX7WMm8yGYyNumbHbt6VEQAgFyQX9vrQ5RVCq44",
+   "quintile": 3,
+   "realized_sol": -9.430932,
+   "runners": 7,
+   "swaps_per_day": 127.142
+  },
+  {
+   "address": "542VXv9Q5KamKnMNvFAQzn24eCFknkhYSrg5ESzvxu6E",
+   "quintile": 4,
+   "realized_sol": -0.695819,
+   "runners": 15,
+   "swaps_per_day": 572.963
+  },
+  {
+   "address": "55Gg7zW9w6vzkrgt1Aewo52JZ2MNinPBduDpTTryjFkG",
+   "quintile": 1,
+   "realized_sol": -0.588213,
+   "runners": 5,
+   "swaps_per_day": 14.861
+  },
+  {
+   "address": "565WDxXSMoUyu8AiybvvyCq5KF6rDJLKwGTR3yrT3Mex",
+   "quintile": 0,
+   "realized_sol": -0.229273,
+   "runners": 1,
+   "swaps_per_day": 3.633
+  },
+  {
+   "address": "58YfoFh6Ph1RiDA96dxZYZfWQufXos8cQCW2i9kEUcxC",
+   "quintile": 2,
+   "realized_sol": -2.609194,
+   "runners": 5,
+   "swaps_per_day": 71.331
+  },
+  {
+   "address": "5Aw6epuif96ZUUAP2CDphyFX1rmrhfUjMsYmYrjTG1Be",
+   "quintile": 3,
+   "realized_sol": -4.75988,
+   "runners": 5,
+   "swaps_per_day": 158.184
+  },
+  {
+   "address": "5DNAgKTu1PK45Ua9YkAmboo9qjuEJXi5LSHHiTLBsaU2",
+   "quintile": 0,
+   "realized_sol": 0.0,
+   "runners": 5,
+   "swaps_per_day": 0.0
+  },
+  {
+   "address": "5ErekKUgzPjpDE56g7EyyX4cVbmWaXSgYHAxaNU13bFL",
+   "quintile": 0,
+   "realized_sol": -0.009691,
+   "runners": 1,
+   "swaps_per_day": 1.321
+  },
+  {
+   "address": "5GRRxTW7E282mPBdjzDEB3NiEgx2HjWSsJNib3dA2cP6",
+   "quintile": 4,
+   "realized_sol": -1.801949,
+   "runners": 5,
+   "swaps_per_day": 311.745
+  },
+  {
+   "address": "5HN1kSpJLkixeR8uJLc3eCz62tat2XHBakKsVff1jXQL",
+   "quintile": 4,
+   "realized_sol": -3.038003,
+   "runners": 6,
+   "swaps_per_day": 214.985
+  },
+  {
+   "address": "5JdpJr96gya2A4xM8SW8K7QaoLpX4ZE4mvfRyHs5F8Qy",
+   "quintile": 3,
+   "realized_sol": -2.325468,
+   "runners": 5,
+   "swaps_per_day": 103.695
+  },
+  {
+   "address": "5JsTEGuZSowZz1LersDQhU6FsRQ1prmy9Pbof98jAPLS",
+   "quintile": 2,
+   "realized_sol": 4.13695,
+   "runners": 1,
+   "swaps_per_day": 44.912
+  },
+  {
+   "address": "5K4ZATyk4RPnE2mLFJicfFMH16H3bvNvBKnKdfCYdi6k",
+   "quintile": 3,
+   "realized_sol": -23.545464,
+   "runners": 5,
+   "swaps_per_day": 128.132
+  },
+  {
+   "address": "5PWa4xrVzNZr7eDPKany9mwdRCNk18jw3Yp6NTDRc4tK",
+   "quintile": 1,
+   "realized_sol": -279.782325,
+   "runners": 1,
+   "swaps_per_day": 17.503
+  },
+  {
+   "address": "5PvXaRg2iyQSscezjqqjQHzTLvZfHf4iKhydgJ2dpt6T",
+   "quintile": 4,
+   "realized_sol": -2.394114,
+   "runners": 7,
+   "swaps_per_day": 435.914
+  },
+  {
+   "address": "5Scagzu8YKPNeuCD5b1YkEFnVMRRAYZPTNYjQjFkT4Tj",
+   "quintile": 4,
+   "realized_sol": -0.924384,
+   "runners": 8,
+   "swaps_per_day": 219.938
+  },
+  {
+   "address": "5VmPE3e8FCtKabAycaqCbCi4XGXDNVdUjLth7Y9cDAc7",
+   "quintile": 0,
+   "realized_sol": -0.002926,
+   "runners": 1,
+   "swaps_per_day": 1.321
+  },
+  {
+   "address": "5XuPeg4E9QnqMXJ3QDgnwYngXQWkngmh8eAtZFDsZGU2",
+   "quintile": 1,
+   "realized_sol": -0.035255,
+   "runners": 1,
+   "swaps_per_day": 8.586
+  },
+  {
+   "address": "5Z2PK1y3mpoSMFaeWzxSk2RgiQSiv9gVzJRoMneS6LiX",
+   "quintile": 2,
+   "realized_sol": -3.132954,
+   "runners": 6,
+   "swaps_per_day": 53.499
+  },
+  {
+   "address": "5ZtG8aEsKtncK1pehKHeG1ppzQbxuGkvrCH3aMDbSSHy",
+   "quintile": 1,
+   "realized_sol": -0.09499,
+   "runners": 1,
+   "swaps_per_day": 19.814
+  },
+  {
+   "address": "5aYRKwtCDYqg1FwjEPggxcQy6RXoCPMGxJ9HchDRobPB",
+   "quintile": 2,
+   "realized_sol": -1.155348,
+   "runners": 7,
+   "swaps_per_day": 80.578
+  },
+  {
+   "address": "5aiRyrAoG2FNCo1Vf1gRotunv5yrzRB16E3C12PGA4s4",
+   "quintile": 0,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 0.0
+  },
+  {
+   "address": "5amwPVZ3JNuVt6Q4jH9JwqCY7kt5YQBJRgfCZW6Wf3pF",
+   "quintile": 3,
+   "realized_sol": -88.212026,
+   "runners": 5,
+   "swaps_per_day": 126.811
+  },
+  {
+   "address": "5awiwv8JooTy7b9iYXpFVKT9Vif1ruJipqMVj3bnhf2h",
+   "quintile": 1,
+   "realized_sol": -0.146963,
+   "runners": 1,
+   "swaps_per_day": 10.568
+  },
+  {
+   "address": "5fWUPFsZMt82oYMGC141Bb1BiZQYSeAwGhoLGPtwpSqM",
+   "quintile": 1,
+   "realized_sol": -0.008666,
+   "runners": 1,
+   "swaps_per_day": 11.228
+  },
+  {
+   "address": "5hQCiBabHRLLm6T5bVyiTojvBiWKZwHT7mtvD6qGUxwQ",
+   "quintile": 1,
+   "realized_sol": 0.075096,
+   "runners": 1,
+   "swaps_per_day": 14.2
+  },
+  {
+   "address": "5ijkrNEWzsPwrVQnRSQv4WuQnNdA7AAsaiK7jdqX7kjb",
+   "quintile": 1,
+   "realized_sol": -0.069773,
+   "runners": 1,
+   "swaps_per_day": 17.833
+  },
+  {
+   "address": "5im1nXXbpUPgZYGAu3seNQN4z1mCUFYh9yu4qhNtNkiR",
+   "quintile": 1,
+   "realized_sol": -0.08624,
+   "runners": 2,
+   "swaps_per_day": 27.08
+  },
+  {
+   "address": "5ioC6n7daFn1eGxZwHwyWwyH2YN9fUUkZB9w1T8vRYWV",
+   "quintile": 1,
+   "realized_sol": -6.998258,
+   "runners": 6,
+   "swaps_per_day": 33.354
+  },
+  {
+   "address": "5k3bdYthHhKBJKD7pwD8kmVABcx8rrTLGSLrD7F929dv",
+   "quintile": 3,
+   "realized_sol": -4.217721,
+   "runners": 5,
+   "swaps_per_day": 129.453
+  },
+  {
+   "address": "5oPKZmBCpDwJhb64NFYs7qxZu28941F4vZDQhFiAjcjx",
+   "quintile": 1,
+   "realized_sol": -0.374752,
+   "runners": 5,
+   "swaps_per_day": 25.428
+  },
+  {
+   "address": "5ptEDmDc7HUkbkbajwtXbbDU5xfvbhnfarWDhsNyCDtf",
+   "quintile": 2,
+   "realized_sol": -0.534646,
+   "runners": 5,
+   "swaps_per_day": 50.526
+  },
+  {
+   "address": "5pwr5E1RwVpmH7ajmgEjj1K4nS7ErFh5mBEKtpC8iDee",
+   "quintile": 3,
+   "realized_sol": -84.788909,
+   "runners": 5,
+   "swaps_per_day": 144.974
+  },
+  {
+   "address": "5qrquWsJWqRkbsQZ9Mz7nsnzdTJgerFUjZoU7w6conzF",
+   "quintile": 3,
+   "realized_sol": -14.934445,
+   "runners": 5,
+   "swaps_per_day": 157.523
+  },
+  {
+   "address": "5rLDWSXtEuhFWVaLSTTuGBNbKGGRQoNuKQ1bZGsGUr5r",
+   "quintile": 1,
+   "realized_sol": -0.146179,
+   "runners": 11,
+   "swaps_per_day": 33.684
+  },
+  {
+   "address": "5rxQwW3zExezcKgzJedG1ZmxaQqTVPtpRyTrMwhA3Ay2",
+   "quintile": 3,
+   "realized_sol": -0.520698,
+   "runners": 7,
+   "swaps_per_day": 133.416
+  },
+  {
+   "address": "5w27CTJNyL42rNvU4jL9sLEoMRm1A4nSxprNSEW4sN2b",
+   "quintile": 3,
+   "realized_sol": -12.366203,
+   "runners": 6,
+   "swaps_per_day": 142.002
+  },
+  {
+   "address": "5xbgELmmvG7VtnDTQiAaP8AToX5C1mZJ4B34paEQBuK6",
+   "quintile": 3,
+   "realized_sol": -9.850966,
+   "runners": 5,
+   "swaps_per_day": 134.407
+  },
+  {
+   "address": "5xgvWcSV6R7QnBeJbm69M5NCTRfoXwgjxKn2wfw9HX2V",
+   "quintile": 3,
+   "realized_sol": -4.08461,
+   "runners": 7,
+   "swaps_per_day": 169.412
+  },
+  {
+   "address": "5xjFPzaKJYbQPvfyohApLL4dnKARaSGYgxKQnzTKFQv4",
+   "quintile": 1,
+   "realized_sol": -1.274984,
+   "runners": 1,
+   "swaps_per_day": 24.438
+  },
+  {
+   "address": "61WutHv8h6CxPekxp7Xn4W4x9PYt8DymxirNW61uyV2s",
+   "quintile": 4,
+   "realized_sol": -1.015802,
+   "runners": 13,
+   "swaps_per_day": 769.784
+  },
+  {
+   "address": "62VWWoFNvg6pRNUjX3JTScZzj8pwWjPmPRd6G1vcz2gc",
+   "quintile": 4,
+   "realized_sol": -4.987852,
+   "runners": 5,
+   "swaps_per_day": 248.999
+  },
+  {
+   "address": "67LwNGrukVFFcA1XZQ9U8ddZGCBuPvPHgMxw81AeRtQ7",
+   "quintile": 4,
+   "realized_sol": -3.512014,
+   "runners": 7,
+   "swaps_per_day": 582.87
+  },
+  {
+   "address": "6876WnNCAbLAqjiudQzD8fzKrGAanmMEhpR1xvME9DZA",
+   "quintile": 1,
+   "realized_sol": -0.129228,
+   "runners": 5,
+   "swaps_per_day": 41.94
+  },
+  {
+   "address": "68b6vLx1P7mQHxrw7CGt8CdVxtVbnas5SGkTwoHRGR6w",
+   "quintile": 0,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 0.33
+  },
+  {
+   "address": "6CNCW4ipAsGvTFJUqQ6mfNMUynAoWcTvCCUzjSupgjxe",
+   "quintile": 3,
+   "realized_sol": -5.49023,
+   "runners": 6,
+   "swaps_per_day": 149.598
+  },
+  {
+   "address": "6FJhAwztoTtJmu5zogv5yi9c8W3DMsjXUNTav3Yspj2J",
+   "quintile": 4,
+   "realized_sol": -62.470853,
+   "runners": 5,
+   "swaps_per_day": 356.987
+  },
+  {
+   "address": "6KU3Qq4wLKL66ckdzo1uBtxrAtf7QK6KrqV2VU1pw8dy",
+   "quintile": 3,
+   "realized_sol": -0.450014,
+   "runners": 6,
+   "swaps_per_day": 134.407
+  },
+  {
+   "address": "6KxqY4F7gS5xKpgYb1XYCSufHRrs5NA5JsPuMxx7iSK9",
+   "quintile": 2,
+   "realized_sol": -0.040231,
+   "runners": 5,
+   "swaps_per_day": 44.252
+  },
+  {
+   "address": "6Minc8nPt5MRHdeMs5vzDZfSxuNQyfiWmr7tR5WYPpA1",
+   "quintile": 1,
+   "realized_sol": -1.257932,
+   "runners": 1,
+   "swaps_per_day": 20.475
+  },
+  {
+   "address": "6SgPYeN8QG6m4UTewDk6Q46HUBWzV3fgNkHviSf4c7Uh",
+   "quintile": 3,
+   "realized_sol": -2.335205,
+   "runners": 6,
+   "swaps_per_day": 105.016
+  },
+  {
+   "address": "6V18bwas2jsrUEJpry8FaqL2mJ6NvACPLPSapxYrzjqi",
+   "quintile": 2,
+   "realized_sol": -2.134943,
+   "runners": 6,
+   "swaps_per_day": 51.517
+  },
+  {
+   "address": "6VZFAuRBrVi3Xg7iynDsAHwavShpsniFPA1xujCRrhXn",
+   "quintile": 1,
+   "realized_sol": -0.020336,
+   "runners": 1,
+   "swaps_per_day": 8.916
+  },
+  {
+   "address": "6WCRM5iC1G2yWzF6rWFFMwtah3GZ39rKVUiE4KtD3crR",
+   "quintile": 2,
+   "realized_sol": -3.599986,
+   "runners": 5,
+   "swaps_per_day": 77.606
+  },
+  {
+   "address": "6WQ9E1HGaEQaFNqqC5B2vPyEQ5eQGXCSxW8pFfG3TYwr",
+   "quintile": 3,
+   "realized_sol": -1.171251,
+   "runners": 5,
+   "swaps_per_day": 115.913
+  },
+  {
+   "address": "6Xt51dEH1g5qT3VG6xNB595f3XQo6FcieZNH8b3ctJm1",
+   "quintile": 4,
+   "realized_sol": -1.759938,
+   "runners": 5,
+   "swaps_per_day": 431.951
+  },
+  {
+   "address": "6ZveKgBXQuqc9gTGfoccyTPx8a25o9NHAU13xHNvjSkD",
+   "quintile": 1,
+   "realized_sol": -0.208956,
+   "runners": 5,
+   "swaps_per_day": 8.256
+  },
+  {
+   "address": "6a7tbRtWETeGrzWmLTUFkRAMQ2p9HxN4xCaSinRYnFXZ",
+   "quintile": 4,
+   "realized_sol": -8.348542,
+   "runners": 9,
+   "swaps_per_day": 493.706
+  },
+  {
+   "address": "6aDuJyBFdyxM5DUr3GbvuZfyWFBvrMUdzGiqRz9PxvV1",
+   "quintile": 2,
+   "realized_sol": -2.788049,
+   "runners": 5,
+   "swaps_per_day": 66.378
+  },
+  {
+   "address": "6aFpoa3EyxEMzRPksGRBwwYfBaWzBgCKD4c4BJmp2u3B",
+   "quintile": 4,
+   "realized_sol": -0.216421,
+   "runners": 6,
+   "swaps_per_day": 510.878
+  },
+  {
+   "address": "6dLUHhQTvDi5p85pYiyknszTrCaSYFwp9Pq5E6isxQVj",
+   "quintile": 1,
+   "realized_sol": -19.627535,
+   "runners": 1,
+   "swaps_per_day": 18.824
+  },
+  {
+   "address": "6dTss9VabEyWjUAj9Kcnr8FpqeqreYSaABu7veXfW25s",
+   "quintile": 2,
+   "realized_sol": -4.25547,
+   "runners": 1,
+   "swaps_per_day": 44.252
+  },
+  {
+   "address": "6eBugapFNm23UbQBbsi9vSteA853V41kaEVJxWRgPgHo",
+   "quintile": 0,
+   "realized_sol": -0.330584,
+   "runners": 1,
+   "swaps_per_day": 0.66
+  },
+  {
+   "address": "6eDMrecdQxGRipHuyDWbgA53m4CbzkrsjbAxVw2J9zkV",
+   "quintile": 1,
+   "realized_sol": -2.748464,
+   "runners": 1,
+   "swaps_per_day": 12.549
+  },
+  {
+   "address": "6gBVr3ghPbZMHhDGrwvDKwW6ULtg2yLMcnBiMk5qDzL2",
+   "quintile": 0,
+   "realized_sol": 0.100062,
+   "runners": 1,
+   "swaps_per_day": 4.954
+  },
+  {
+   "address": "6hZRgrxXQ2E5gczjkR3wAncXJRbDmYyZJt5SN2B2issV",
+   "quintile": 0,
+   "realized_sol": -2.033041,
+   "runners": 1,
+   "swaps_per_day": 0.991
+  },
+  {
+   "address": "6mYD56TXXSfEB6rNvcvLNhQV6ECE4T9edE1yBjWL8Ax1",
+   "quintile": 1,
+   "realized_sol": -0.179402,
+   "runners": 1,
+   "swaps_per_day": 11.889
+  },
+  {
+   "address": "6ntVZg6KAoQ1p4R4P1KeLzxxG5P6yX9HVyFLc4x5uoYv",
+   "quintile": 2,
+   "realized_sol": -1.018012,
+   "runners": 5,
+   "swaps_per_day": 67.369
+  },
+  {
+   "address": "6pc2un5UFKomVaCazHX1AjTpHnFygWA5m9TL67784MNK",
+   "quintile": 3,
+   "realized_sol": -3.4758,
+   "runners": 6,
+   "swaps_per_day": 110.63
+  },
+  {
+   "address": "6rAs4tYUVDS2KS3VNjBJY3x6adwtxMFP1qYMv1KDcZpm",
+   "quintile": 4,
+   "realized_sol": -0.667284,
+   "runners": 5,
+   "swaps_per_day": 292.591
+  },
+  {
+   "address": "6t6M8GqustDoNLQwaETiy9oddJztuYxdirEQskaNfTYs",
+   "quintile": 4,
+   "realized_sol": -0.371624,
+   "runners": 11,
+   "swaps_per_day": 595.089
+  },
+  {
+   "address": "6t8czwvyyhaZUi8gvuxrFnKC8EvuCXfUxjprKr9oSJir",
+   "quintile": 0,
+   "realized_sol": -2.318874,
+   "runners": 1,
+   "swaps_per_day": 0.66
+  },
+  {
+   "address": "6thxwHMbwoUHYoh18GqKMjhLS5sK33TTZ6uCfibvM3qE",
+   "quintile": 0,
+   "realized_sol": -0.054065,
+   "runners": 1,
+   "swaps_per_day": 1.981
+  },
+  {
+   "address": "6vHTn67M8X5wDFB2eaeHu1WL8R6a7Xk6WfiBe6u5vkWb",
+   "quintile": 4,
+   "realized_sol": -19.815406,
+   "runners": 5,
+   "swaps_per_day": 262.869
+  },
+  {
+   "address": "6vnBFzEMBTrf9chTVCAYpL2FqKVfp81DnnWzzSNmW1xj",
+   "quintile": 2,
+   "realized_sol": -2.851973,
+   "runners": 6,
+   "swaps_per_day": 83.88
+  },
+  {
+   "address": "6ypdRXR2PcsCJq6XXocL8XgAeNB16ebRG6wmGFjXr5MZ",
+   "quintile": 2,
+   "realized_sol": -2.056388,
+   "runners": 5,
+   "swaps_per_day": 55.15
+  },
+  {
+   "address": "6zKjGDvXckc2HdGtCcPnCsYLBXCRGMMR5W42xP4cbQyF",
+   "quintile": 4,
+   "realized_sol": -3.754097,
+   "runners": 9,
+   "swaps_per_day": 378.783
+  },
+  {
+   "address": "71FyKbvqC92AzT1h5bf3PtS1WSMW2b4NigLRnicYNiJF",
+   "quintile": 0,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 0.0
+  },
+  {
+   "address": "722qc37zunTptFj2nZkqT1hkjsRgFmY6aQiZEWveNW37",
+   "quintile": 3,
+   "realized_sol": -4.248805,
+   "runners": 7,
+   "swaps_per_day": 123.839
+  },
+  {
+   "address": "72BquirDhnzUf7chvHKHwr1urCibk2ukWafkZjhaSFSQ",
+   "quintile": 2,
+   "realized_sol": -0.502593,
+   "runners": 5,
+   "swaps_per_day": 52.838
+  },
+  {
+   "address": "745BvP7RMTqmhjSvVwANzn92Vpjb1CoxCapUaSL5Bte5",
+   "quintile": 0,
+   "realized_sol": -0.007779,
+   "runners": 1,
+   "swaps_per_day": 0.991
+  },
+  {
+   "address": "75gEe4e6XYJVhfD38y1Q48T3vGCJgHx74tGvrexH6amD",
+   "quintile": 0,
+   "realized_sol": -9.927055,
+   "runners": 2,
+   "swaps_per_day": 4.293
+  },
+  {
+   "address": "767eXvAKwasFrjhdQnCH8sbbHd8M5YBjiQsj3Rz9Q3Ng",
+   "quintile": 0,
+   "realized_sol": -3.506761,
+   "runners": 1,
+   "swaps_per_day": 2.972
+  },
+  {
+   "address": "769sXmFkU1gYhpEuuiEC2bs9A2pKz1xCpETawwPd8SuP",
+   "quintile": 2,
+   "realized_sol": -2.500713,
+   "runners": 6,
+   "swaps_per_day": 48.875
+  },
+  {
+   "address": "79evkcMaSuqNu63Fh87SqM2Uuag61ARhYcLqrU1korYf",
+   "quintile": 1,
+   "realized_sol": -0.108407,
+   "runners": 1,
+   "swaps_per_day": 7.926
+  },
+  {
+   "address": "7A1mnreXs2pFo7aT1GxVsHjxCpKe3qipZ5Dg9Ddvxvxo",
+   "quintile": 2,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 54.489
+  },
+  {
+   "address": "7BNaxx6KdUYrjACNQZ9He26NBFoFxujQMAfNLnArLGH5",
+   "quintile": 0,
+   "realized_sol": 0.0,
+   "runners": 6,
+   "swaps_per_day": 0.0
+  },
+  {
+   "address": "7CYbfWN33nuqeDwkraCVb5s6M7G3dakLrFaVFJDDYzb4",
+   "quintile": 3,
+   "realized_sol": -1.521014,
+   "runners": 7,
+   "swaps_per_day": 186.254
+  },
+  {
+   "address": "7DJNtkzVYU2iZHnj1NRY3RyuL4C4orMRRwhKrPqu4nNh",
+   "quintile": 1,
+   "realized_sol": -22.993932,
+   "runners": 1,
+   "swaps_per_day": 6.275
+  },
+  {
+   "address": "7E6Tf8i8r8s2oZXbNDFv1ChiFkdsw9XSScwsYuAfNmbu",
+   "quintile": 1,
+   "realized_sol": -0.30779,
+   "runners": 1,
+   "swaps_per_day": 15.191
+  },
+  {
+   "address": "7ETwERLa6CJPeUQBgVD88ZgA7gC9zxumPta7zWq8Y9sn",
+   "quintile": 3,
+   "realized_sol": -8.724874,
+   "runners": 5,
+   "swaps_per_day": 97.75
+  },
+  {
+   "address": "7Fs9M9hBNkW4TAQ96WrPFcvQ2vapa83wf8T23X7sA85j",
+   "quintile": 2,
+   "realized_sol": -0.427232,
+   "runners": 5,
+   "swaps_per_day": 46.894
+  },
+  {
+   "address": "7FtWwKtkCz38ZSHnqADP6YeSFUKSfwvoCeSXJLDDMtoU",
+   "quintile": 0,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 0.33
+  },
+  {
+   "address": "7J4hoyaMTE5CSHLf5n9xjnvYvePtLCPezuUAMXHru9F4",
+   "quintile": 3,
+   "realized_sol": -20.92544,
+   "runners": 6,
+   "swaps_per_day": 97.75
+  },
+  {
+   "address": "7JLpgNWE5NUsAjUmRwSgfEKpByPLiupbWr1FiBVZ1rwR",
+   "quintile": 4,
+   "realized_sol": -1.968884,
+   "runners": 7,
+   "swaps_per_day": 225.222
+  },
+  {
+   "address": "7JwbP6pPgicZKoyDC3UCKBK6DcPHYLhHsm64VDCEdC9v",
+   "quintile": 0,
+   "realized_sol": -20.692431,
+   "runners": 1,
+   "swaps_per_day": 5.284
+  },
+  {
+   "address": "7K1N8aVp2QQVWxJxBNgHfDcL7Pg5q8qF6h1vN21rZ3As",
+   "quintile": 3,
+   "realized_sol": -2.460584,
+   "runners": 7,
+   "swaps_per_day": 114.593
+  },
+  {
+   "address": "7Lxb5JbSP6J83sQvzdDg9V2WFqCuFtV9yPVspNXBKZr2",
+   "quintile": 0,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 0.33
+  },
+  {
+   "address": "7MRS71GYwRNmSigRKz1h9sgf4pTJnf18bfvf2S6j6k6m",
+   "quintile": 2,
+   "realized_sol": -5.015886,
+   "runners": 5,
+   "swaps_per_day": 91.146
+  },
+  {
+   "address": "7Q5TnC6AEjXG8bZeyqNopudGjEeQ6Bn5ZWdhkg2iUbLo",
+   "quintile": 2,
+   "realized_sol": -0.471017,
+   "runners": 5,
+   "swaps_per_day": 57.131
+  },
+  {
+   "address": "7SBebKdsxu1G4GKQ8wmkaHtEeFg4VGPjdof3TYXxos5o",
+   "quintile": 0,
+   "realized_sol": -0.002895,
+   "runners": 1,
+   "swaps_per_day": 0.991
+  },
+  {
+   "address": "7UW6CqGuHBg4sBgvvK13URxjo5zs6UjuKQSqaFad4xca",
+   "quintile": 1,
+   "realized_sol": -0.097255,
+   "runners": 1,
+   "swaps_per_day": 21.796
+  },
+  {
+   "address": "7UnUGwKkNrt6DxMfFAsjPhrgEBskN61sXVBKnXuWaSyj",
+   "quintile": 4,
+   "realized_sol": -6.307915,
+   "runners": 6,
+   "swaps_per_day": 214.985
+  },
+  {
+   "address": "7V6q9YHmPpe2uodpvgcrssZNXXykhBRxxSmVrYPohxvD",
+   "quintile": 2,
+   "realized_sol": -0.361668,
+   "runners": 6,
+   "swaps_per_day": 95.108
+  },
+  {
+   "address": "7XKaPbZkH6we3CmiNhDzdU2YmszGVxMzFbzhTBA431Pm",
+   "quintile": 1,
+   "realized_sol": -0.031368,
+   "runners": 5,
+   "swaps_per_day": 38.968
+  },
+  {
+   "address": "7XNVNzW8hLzTDvHJ76uWgtLBgJrGC1Rq5F5w55DsMcwv",
+   "quintile": 0,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 0.0
+  },
+  {
+   "address": "7XXFMKUdWFWnUc97NMzSRCeTtB7b8mSePCfDNEYi7whE",
+   "quintile": 3,
+   "realized_sol": -0.239655,
+   "runners": 1,
+   "swaps_per_day": 181.301
+  },
+  {
+   "address": "7XjXxcR6gco49TPjxkxq5uYUSKG6StLZkK6qZBTdiUW2",
+   "quintile": 3,
+   "realized_sol": -4.738243,
+   "runners": 5,
+   "swaps_per_day": 179.98
+  },
+  {
+   "address": "7ab2r8g1kVNpzPzauPq3zcybjzEfTiMvqK8rrN93dDiC",
+   "quintile": 4,
+   "realized_sol": -3.881925,
+   "runners": 5,
+   "swaps_per_day": 235.46
+  },
+  {
+   "address": "7aktQGApgKSvhAkB2fK6dP6vh6QRjHJiH99JMBb5GpVw",
+   "quintile": 3,
+   "realized_sol": -8.901348,
+   "runners": 8,
+   "swaps_per_day": 186.254
+  },
+  {
+   "address": "7eDUBD4AQ5GyhDh7RSLrBbebRGAxNpfPF5SSvgMn76vg",
+   "quintile": 4,
+   "realized_sol": -4.959294,
+   "runners": 5,
+   "swaps_per_day": 309.103
+  },
+  {
+   "address": "7eeZR3FrQxD1k1fx4BK8nLGmBpYzEXJtkZfeei3eLuhe",
+   "quintile": 1,
+   "realized_sol": -0.135272,
+   "runners": 1,
+   "swaps_per_day": 19.484
+  },
+  {
+   "address": "7fokrMKtxFoug4c6w6dCk5Dt48HtE8Zj4nj6v5d2Pdav",
+   "quintile": 2,
+   "realized_sol": -3.635012,
+   "runners": 5,
+   "swaps_per_day": 90.155
+  },
+  {
+   "address": "7iMx1LNjX6ikPzw4FMFcG1jAAfYLj9fYmA2wug11KKVa",
+   "quintile": 3,
+   "realized_sol": -13.403895,
+   "runners": 6,
+   "swaps_per_day": 133.746
+  },
+  {
+   "address": "7kqPe2DefDkGew9G5cqh3S1t8MnPksRMtd7H7jWzXXDC",
+   "quintile": 1,
+   "realized_sol": 7.826612,
+   "runners": 1,
+   "swaps_per_day": 19.154
+  },
+  {
+   "address": "7kqvhzD23uENJ3SQoJm7zRKXD5A3WAhNvYVahNN7smKU",
+   "quintile": 4,
+   "realized_sol": -5.534964,
+   "runners": 10,
+   "swaps_per_day": 279.051
+  },
+  {
+   "address": "7msXjcaPa6BHm4UAN2G5MbeJ2817en4JomurRHVuDCMB",
+   "quintile": 0,
+   "realized_sol": -10.737144,
+   "runners": 1,
+   "swaps_per_day": 4.293
+  },
+  {
+   "address": "7pHUB6yVNc7DxNy3Z4qeGjCpKaGXG8rcbjkRXj5ooUaT",
+   "quintile": 2,
+   "realized_sol": -8.063469,
+   "runners": 6,
+   "swaps_per_day": 46.564
+  },
+  {
+   "address": "7pjX7vgxfXKo6FLKxmJ7nQiSF5xgD69xFvofY5eVCCCb",
+   "quintile": 1,
+   "realized_sol": -0.00901,
+   "runners": 1,
+   "swaps_per_day": 27.74
+  },
+  {
+   "address": "7sKQeGLbh797SRJKBQF4HEikd6rPqy9FgXqkbvAoyqcz",
+   "quintile": 0,
+   "realized_sol": -6.949489,
+   "runners": 2,
+   "swaps_per_day": 3.633
+  },
+  {
+   "address": "7tteQd3Hugj1GjQp1A4kJPd6aJpkpGD7HTDbkAUYnmWf",
+   "quintile": 1,
+   "realized_sol": -2.109436,
+   "runners": 1,
+   "swaps_per_day": 14.2
+  },
+  {
+   "address": "7uje9NVecKAhhmV52v6SnTq1Fnh1BaXyUwxm63ituN1a",
+   "quintile": 3,
+   "realized_sol": -0.337134,
+   "runners": 7,
+   "swaps_per_day": 172.054
+  },
+  {
+   "address": "7vrrxgPB7VuatoapEjCmci9G3RvLPPyiXHWpUosk8F9P",
+   "quintile": 1,
+   "realized_sol": -0.552013,
+   "runners": 9,
+   "swaps_per_day": 23.117
+  },
+  {
+   "address": "7wzAWGiqvFK9ep8hdX2mmqzYqYcugfcj3rAoJdStqvyi",
+   "quintile": 4,
+   "realized_sol": -0.654328,
+   "runners": 11,
+   "swaps_per_day": 484.789
+  },
+  {
+   "address": "7xVAh2ghpyAjFa3UG7TMdFDsgtk8g8mZ9e6AcnUG41kA",
+   "quintile": 3,
+   "realized_sol": -4.114846,
+   "runners": 8,
+   "swaps_per_day": 109.639
+  },
+  {
+   "address": "7xnWTrQ1sMd22DL5hkxxWvexLfbx1Dh3wHnGnAadGwVc",
+   "quintile": 3,
+   "realized_sol": -1.639851,
+   "runners": 6,
+   "swaps_per_day": 134.737
+  },
+  {
+   "address": "7ycvjDuwfYm6rR6MkZhaMu5pbYNt2HoDyyd31DhEmhuP",
+   "quintile": 3,
+   "realized_sol": -13.457892,
+   "runners": 5,
+   "swaps_per_day": 159.505
+  },
+  {
+   "address": "81pqPoCYpbpKqT1T2KL5xnzM3e1LyMJnrhb2Rj4xaQcd",
+   "quintile": 2,
+   "realized_sol": -0.352944,
+   "runners": 5,
+   "swaps_per_day": 60.103
+  },
+  {
+   "address": "82QuQ8mpqKnkvhsXcfRQ4CnLXip6RxXCYrKAxzucZaG1",
+   "quintile": 4,
+   "realized_sol": -0.66168,
+   "runners": 7,
+   "swaps_per_day": 305.14
+  },
+  {
+   "address": "85SfPumZtk7SQ375w2hXALxyt2qL1SgjizCG4X6nkM81",
+   "quintile": 4,
+   "realized_sol": -4.147357,
+   "runners": 6,
+   "swaps_per_day": 251.311
+  },
+  {
+   "address": "89Sv5FvnMNRid1bn8y2Ti1vJPSxWxgiW9GSLsPpBnKK1",
+   "quintile": 3,
+   "realized_sol": -0.38364,
+   "runners": 12,
+   "swaps_per_day": 161.156
+  },
+  {
+   "address": "8Aw7Y4sTG4xLmDgwEBa9q2pKUSTkrfvVEhqGx3mKEkz4",
+   "quintile": 1,
+   "realized_sol": 0.121278,
+   "runners": 1,
+   "swaps_per_day": 9.247
+  },
+  {
+   "address": "8FUmdjqsbS2HAiYBg6yJwwT2BNZfAKa5P2GuHYcPFNXZ",
+   "quintile": 3,
+   "realized_sol": -7.426134,
+   "runners": 5,
+   "swaps_per_day": 165.779
+  },
+  {
+   "address": "8FVa6HichsF8wdRsNNfYuookw81MEPyB7CsPvNrBmyKc",
+   "quintile": 4,
+   "realized_sol": -26.009774,
+   "runners": 6,
+   "swaps_per_day": 322.642
+  },
+  {
+   "address": "8KtABmxVE9a9oWqt2sSzEPqvstVjGFQcSbiBEgPmC4Pz",
+   "quintile": 0,
+   "realized_sol": 0.0,
+   "runners": 5,
+   "swaps_per_day": 0.0
+  },
+  {
+   "address": "8LBMyJtJfUxec2vFbvggMLiVALW4xKBPMecEU2892erv",
+   "quintile": 3,
+   "realized_sol": -1.245189,
+   "runners": 5,
+   "swaps_per_day": 106.667
+  },
+  {
+   "address": "8LyMqzhA6TYaA8dmZuKYeRRaW3CotrahhkjnzAdhYekC",
+   "quintile": 0,
+   "realized_sol": -0.002929,
+   "runners": 1,
+   "swaps_per_day": 1.321
+  },
+  {
+   "address": "8MC144Lt2SvHSMpjQMn76dZE6R78NzN7xH1AiZvWSpZU",
+   "quintile": 2,
+   "realized_sol": -20.974767,
+   "runners": 6,
+   "swaps_per_day": 78.597
+  },
+  {
+   "address": "8PAnPCa8fkFAZshsNFBP2ziXs6x6bhWCDhF7mPR6kNZu",
+   "quintile": 4,
+   "realized_sol": -77.437804,
+   "runners": 7,
+   "swaps_per_day": 289.949
+  },
+  {
+   "address": "8Rp1bz7ekVJNqVSBiAo2s4zFTC2rsxP5X72jSFZ2n4c6",
+   "quintile": 0,
+   "realized_sol": -8.241944,
+   "runners": 1,
+   "swaps_per_day": 3.633
+  },
+  {
+   "address": "8TDpireYofn54KZv4DF98uFkB35pf9EXw5ov7DsZXAv4",
+   "quintile": 2,
+   "realized_sol": -0.804688,
+   "runners": 6,
+   "swaps_per_day": 69.02
+  },
+  {
+   "address": "8TqBg1yjU9izTPsR9AiZuh7E6DmJj7cGm5bNJe6qywMf",
+   "quintile": 4,
+   "realized_sol": -32.582907,
+   "runners": 5,
+   "swaps_per_day": 264.19
+  },
+  {
+   "address": "8VChYESMkxvPBYz4NLLn35VxU7PK5x499AcggXaYmmA5",
+   "quintile": 3,
+   "realized_sol": -4.79362,
+   "runners": 6,
+   "swaps_per_day": 161.817
+  },
+  {
+   "address": "8WFwxsVJZSxV6FZJiqH4yaXzw6ba2XmrBxmAycSW7iYb",
+   "quintile": 4,
+   "realized_sol": -1.353901,
+   "runners": 7,
+   "swaps_per_day": 339.484
+  },
+  {
+   "address": "8WqrvFMgKXUH6Q1jfFeWqf7wi1UF79bqpKWvNPpARxxa",
+   "quintile": 2,
+   "realized_sol": -7.139023,
+   "runners": 6,
+   "swaps_per_day": 63.406
+  },
+  {
+   "address": "8XK4sDK35hgtmqtVFVfxYyg3ZhsiPC3iiFVMz8ynbJMa",
+   "quintile": 1,
+   "realized_sol": -0.206678,
+   "runners": 1,
+   "swaps_per_day": 21.796
+  },
+  {
+   "address": "8XLiRom2gDu31HctKMcj2gofbnMFvMioMkxBFnKD3fRr",
+   "quintile": 1,
+   "realized_sol": -0.09239,
+   "runners": 1,
+   "swaps_per_day": 17.503
+  },
+  {
+   "address": "8ZXhqM7XBQYq5SCW4qidsK4VqHpq6BzWycb27zaz7iiF",
+   "quintile": 0,
+   "realized_sol": -7.967194,
+   "runners": 1,
+   "swaps_per_day": 1.651
+  },
+  {
+   "address": "8Zp3pUMroWWqE3qQUMohbZSGU12BvXNGzPfzYtACpW4K",
+   "quintile": 0,
+   "realized_sol": -0.079418,
+   "runners": 1,
+   "swaps_per_day": 1.651
+  },
+  {
+   "address": "8a695jSzwwMrenxjanHy2mwA1TbpD2Da2GDFfZ3ekrea",
+   "quintile": 4,
+   "realized_sol": -2.410612,
+   "runners": 5,
+   "swaps_per_day": 346.75
+  },
+  {
+   "address": "8dPKR89DKXdADbxz3zuLxDquLvptdJwPWTAkTmTsZesG",
+   "quintile": 3,
+   "realized_sol": -1.544214,
+   "runners": 5,
+   "swaps_per_day": 162.477
+  },
+  {
+   "address": "8eB7vDiMizQ82hbZP8c4aL7Jwvth9xYAkdGGHLiS6WoD",
+   "quintile": 3,
+   "realized_sol": -7.90967,
+   "runners": 6,
+   "swaps_per_day": 144.644
+  },
+  {
+   "address": "8hAndYCdVXsL5QJMWSwersWv4dzKSvBnnepjCdriEhJs",
+   "quintile": 0,
+   "realized_sol": -0.074222,
+   "runners": 1,
+   "swaps_per_day": 1.651
+  },
+  {
+   "address": "8imgcZko3jqzwPqVfdZkE2RCM7ikri8xXfCGrR3H7bsn",
+   "quintile": 3,
+   "realized_sol": -0.883609,
+   "runners": 5,
+   "swaps_per_day": 115.583
+  },
+  {
+   "address": "8jRamX3qTt5KhSCvhApVFkP7D66FK4weo8BgwyqxsrxC",
+   "quintile": 4,
+   "realized_sol": -7.986992,
+   "runners": 1,
+   "swaps_per_day": 198.473
+  },
+  {
+   "address": "8nCQfrjkb2XcLte8DwGWJxiLAHtwzHVv818fKb82Fptj",
+   "quintile": 3,
+   "realized_sol": -23.822678,
+   "runners": 9,
+   "swaps_per_day": 168.091
+  },
+  {
+   "address": "8naoXzq97KvCF5m9uUVWxHhwTpnZKXcbW31ic24EEvUo",
+   "quintile": 2,
+   "realized_sol": -106.037722,
+   "runners": 5,
+   "swaps_per_day": 96.429
+  },
+  {
+   "address": "8q74CFcDYMWMf6fgAvrXudHax4VDuX51YThogpZiq41W",
+   "quintile": 1,
+   "realized_sol": -5.697876,
+   "runners": 2,
+   "swaps_per_day": 38.308
+  },
+  {
+   "address": "8qeBQTsFpv6cBC2R6dP1brGve6xbfcQTAnE8bUTvwMdV",
+   "quintile": 4,
+   "realized_sol": -0.611347,
+   "runners": 7,
+   "swaps_per_day": 445.821
+  },
+  {
+   "address": "8r1haUnUZXqzLd3FifRCKU6vfJksV9ZxCHdDmAY5YW3T",
+   "quintile": 4,
+   "realized_sol": -19.883687,
+   "runners": 5,
+   "swaps_per_day": 265.511
+  },
+  {
+   "address": "8uRLUSPCN6dE84ERJo4CAz9iUBp5kMkyQ1sCvbjiBUNF",
+   "quintile": 3,
+   "realized_sol": -0.611378,
+   "runners": 5,
+   "swaps_per_day": 105.016
+  },
+  {
+   "address": "8vVP2HnN6DNF32AeC8uRxygyRAYXZVzH98Aoyec9FqYR",
+   "quintile": 0,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 0.0
+  },
+  {
+   "address": "8vhZ791KknQuJfY2nuCcT6VE7bKq9h2CvrJFo1arwgfd",
+   "quintile": 3,
+   "realized_sol": -2.222595,
+   "runners": 5,
+   "swaps_per_day": 107.327
+  },
+  {
+   "address": "8x1wAQ44VNaA35SiPWRPo9ZYHzFddkFK3p8nUzTyiUEy",
+   "quintile": 1,
+   "realized_sol": 1.121623,
+   "runners": 2,
+   "swaps_per_day": 23.447
+  },
+  {
+   "address": "8y2W2i8YJXmyG8WDapUKCVYBeCq2yYap9Yvi9GcsqDby",
+   "quintile": 3,
+   "realized_sol": -1.183873,
+   "runners": 6,
+   "swaps_per_day": 149.928
+  },
+  {
+   "address": "8yhwLYM2trF7DCAHmQHXd7EU9z7BceB6BBPVm65fWRna",
+   "quintile": 2,
+   "realized_sol": -9.767427,
+   "runners": 5,
+   "swaps_per_day": 54.489
+  },
+  {
+   "address": "8yqNuxkVux3uxiqYMhEDzfYJwHYiwVgUKDpvUYjzy4Vw",
+   "quintile": 0,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 0.66
+  },
+  {
+   "address": "92YWqw85SHPsCVArB2xRusYUuxqfbnz7w3JwdaXe9eAS",
+   "quintile": 1,
+   "realized_sol": -0.092577,
+   "runners": 2,
+   "swaps_per_day": 21.135
+  },
+  {
+   "address": "99gAJBKRubDodANpz5Hdv1FNKtXUFryNdonqgdNgkSrG",
+   "quintile": 2,
+   "realized_sol": -0.174553,
+   "runners": 5,
+   "swaps_per_day": 90.815
+  },
+  {
+   "address": "9CW1LcJo698ES81Nv4y81G5ZCfQLmLgpW5tNcbNrgGS1",
+   "quintile": 1,
+   "realized_sol": -0.065426,
+   "runners": 8,
+   "swaps_per_day": 32.363
+  },
+  {
+   "address": "9CtjtCpLHtr1BqoLhqWWJQpeffCGLSwRHmASPESk85Zb",
+   "quintile": 1,
+   "realized_sol": -0.319896,
+   "runners": 1,
+   "swaps_per_day": 22.786
+  },
+  {
+   "address": "9GGVBuRjsHDwuik7AHK4Ara3dmoTX5tiGpEEaWk9RwsS",
+   "quintile": 4,
+   "realized_sol": -2.873527,
+   "runners": 5,
+   "swaps_per_day": 269.474
+  },
+  {
+   "address": "9JAY5vAb2juNrHvR9QUkjLw6YdB2C5cXemvKMvapq6Yv",
+   "quintile": 3,
+   "realized_sol": -43.780994,
+   "runners": 5,
+   "swaps_per_day": 135.067
+  },
+  {
+   "address": "9KTpBjpzhdCcnDPovQ2FTgsPE3enVLFT5KAKmXFXMF2A",
+   "quintile": 0,
+   "realized_sol": -0.010827,
+   "runners": 1,
+   "swaps_per_day": 1.981
+  },
+  {
+   "address": "9Lnkc9BU8LQaA6RxX6jGzboLg1JZ4QkMLmcLHkgiVfnQ",
+   "quintile": 0,
+   "realized_sol": -0.214146,
+   "runners": 1,
+   "swaps_per_day": 1.651
+  },
+  {
+   "address": "9Pjo3NcUw8co6addyeav7p8SxVw317zrmPSUHCvuvrWg",
+   "quintile": 2,
+   "realized_sol": -0.207969,
+   "runners": 17,
+   "swaps_per_day": 81.239
+  },
+  {
+   "address": "9Smty8TzMEooLfAMxPAPomBmjNUqHGRpkRTphkbXJvoC",
+   "quintile": 3,
+   "realized_sol": -4.180173,
+   "runners": 5,
+   "swaps_per_day": 121.197
+  },
+  {
+   "address": "9VGK13oN6LPoA1M9YNLqanvNn5kcZ5931o7UQHJRFxxq",
+   "quintile": 2,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 53.829
+  },
+  {
+   "address": "9Y1ExndK8pY69YoWcZfdXv2DaEbMHUySjeokfWbgx3eZ",
+   "quintile": 4,
+   "realized_sol": -10.400227,
+   "runners": 6,
+   "swaps_per_day": 191.868
+  },
+  {
+   "address": "9YyrUsLP1sfjuy9xKc4gCJt27S4Rg3aQLvaCzmtdzBAZ",
+   "quintile": 3,
+   "realized_sol": -4.447271,
+   "runners": 5,
+   "swaps_per_day": 131.435
+  },
+  {
+   "address": "9b4LB1M55oGrqPH61z7ChDBj3TuXzquspx4XVzR46NvW",
+   "quintile": 3,
+   "realized_sol": -13.557008,
+   "runners": 5,
+   "swaps_per_day": 167.1
+  },
+  {
+   "address": "9bFbzGNjTFohZcmX5vb14jD8ccBTvREV3BJ1sYXBR3uX",
+   "quintile": 2,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 55.48
+  },
+  {
+   "address": "9biQEGnvSWPttB3yHQ9X3AGJj4oc2shFcmuvdYDV3xAt",
+   "quintile": 0,
+   "realized_sol": 0.057055,
+   "runners": 1,
+   "swaps_per_day": 1.321
+  },
+  {
+   "address": "9cDZNFFDpXkkZXueHABG6CgTUQ7eoRdCwBWpqKwJ5c2D",
+   "quintile": 0,
+   "realized_sol": 0.968963,
+   "runners": 1,
+   "swaps_per_day": 0.66
+  },
+  {
+   "address": "9cWwtFJvFhTKenKdWKVNA9UH63bMAGYQRaBhdVs2U8Wt",
+   "quintile": 4,
+   "realized_sol": -7.021453,
+   "runners": 5,
+   "swaps_per_day": 224.892
+  },
+  {
+   "address": "9d1o4MLLu1aEHiSVJ8xCg2XPjXjzdvyqQNCLkNrLXxRs",
+   "quintile": 4,
+   "realized_sol": -6.319903,
+   "runners": 3,
+   "swaps_per_day": 246.027
+  },
+  {
+   "address": "9gspXvY4uBGLKUnyP4yX6zWF8MZFv5wWwbv1bGZRA4fa",
+   "quintile": 3,
+   "realized_sol": -4.224176,
+   "runners": 8,
+   "swaps_per_day": 166.77
+  },
+  {
+   "address": "9habhUzBciheRCouTfLEwjZsJU2XuK5DSwXrStsrrLXX",
+   "quintile": 4,
+   "realized_sol": -8.082789,
+   "runners": 6,
+   "swaps_per_day": 271.455
+  },
+  {
+   "address": "9hcovngJSkKjYsWJDe8Gv8nR16SNpogTuByN68zpdNaz",
+   "quintile": 3,
+   "realized_sol": -3.894436,
+   "runners": 6,
+   "swaps_per_day": 122.188
+  },
+  {
+   "address": "9imAuNpr8XbQCiLKNCyZK8FbNZzcqChsUpCNFGkL5MGi",
+   "quintile": 0,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 0.66
+  },
+  {
+   "address": "9jhEjUHCrLuRC2znkP9eAgNnF6hp5A92PcyqRvvsFpdw",
+   "quintile": 1,
+   "realized_sol": -1.606524,
+   "runners": 1,
+   "swaps_per_day": 7.595
+  },
+  {
+   "address": "9jkzeLScjTnSUnX6huhaHR4fwHehdHVsh3kVWskuaeZT",
+   "quintile": 1,
+   "realized_sol": -0.103617,
+   "runners": 1,
+   "swaps_per_day": 17.172
+  },
+  {
+   "address": "9mXT7Y9xJTCpWrfM3u4cNTDhmAoo3gbZFTBdQfAwyn5f",
+   "quintile": 0,
+   "realized_sol": -0.001644,
+   "runners": 1,
+   "swaps_per_day": 0.66
+  },
+  {
+   "address": "9o5MDr1jcnx35urGaYgQmnZEzXhzHivMrjRtJsXoCXgK",
+   "quintile": 0,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 0.33
+  },
+  {
+   "address": "9oeVTFM3RE4L45H3bmXVrkA6DvP2WB6BdCtyTLStjqYe",
+   "quintile": 3,
+   "realized_sol": -10.216801,
+   "runners": 5,
+   "swaps_per_day": 169.082
+  },
+  {
+   "address": "9sZMqjakSw27z2rsL8S6xA6XsvSYQXTcxZQsLno2z5wD",
+   "quintile": 3,
+   "realized_sol": -3.738203,
+   "runners": 10,
+   "swaps_per_day": 124.83
+  },
+  {
+   "address": "9sbxMQFEmTYoFHTbpu1dFW5MBxpiBGAW7TWWTFoEJAoF",
+   "quintile": 1,
+   "realized_sol": -0.174489,
+   "runners": 1,
+   "swaps_per_day": 9.577
+  },
+  {
+   "address": "9t9JuRmRcgEtjsorGmWMSQzUYhVBUJkmH7XNUiSDmLdb",
+   "quintile": 3,
+   "realized_sol": -0.328002,
+   "runners": 6,
+   "swaps_per_day": 162.477
+  },
+  {
+   "address": "9vm39m2YKu9J2U45ccus328mcwZxvdQjpNwDDWyzrTJy",
+   "quintile": 4,
+   "realized_sol": -8.14321,
+   "runners": 5,
+   "swaps_per_day": 451.105
+  },
+  {
+   "address": "9x3pxUnf1i8cRqsdFSdqn85HHPmhLYhGf2D1cB8s4gxx",
+   "quintile": 1,
+   "realized_sol": 38.749235,
+   "runners": 2,
+   "swaps_per_day": 6.935
+  },
+  {
+   "address": "9xWY56Mmv1a2vZZ9xd6beRxGUkQkt99TK8WRpb8ijpaJ",
+   "quintile": 0,
+   "realized_sol": -0.042398,
+   "runners": 1,
+   "swaps_per_day": 1.981
+  },
+  {
+   "address": "9yrfRRCjXqnySPpq5uBjVeMyjjfi3WBdKEiqvjeHaxFV",
+   "quintile": 0,
+   "realized_sol": -0.017089,
+   "runners": 1,
+   "swaps_per_day": 1.321
+  },
+  {
+   "address": "9zQ44vuFg1mfMVZUZL74Ec7QQxu9oVuaQkHJr5x89sKi",
+   "quintile": 3,
+   "realized_sol": -1.63538,
+   "runners": 2,
+   "swaps_per_day": 99.732
+  },
+  {
+   "address": "A322rwP5C3KUAV4hwK2EQV6qLMs1ibNiqAi8ppRVWKc5",
+   "quintile": 1,
+   "realized_sol": -0.177426,
+   "runners": 1,
+   "swaps_per_day": 11.889
+  },
+  {
+   "address": "A48ppMqcWLNiu1azhL1UAfw3LnfoXANNvMCZPkor2hfa",
+   "quintile": 0,
+   "realized_sol": -0.25051,
+   "runners": 1,
+   "swaps_per_day": 4.623
+  },
+  {
+   "address": "A6V5eyicxui8FmVQqnHbNgNVMzNER6hJMKy22yXFaQVv",
+   "quintile": 1,
+   "realized_sol": -0.332533,
+   "runners": 1,
+   "swaps_per_day": 7.926
+  },
+  {
+   "address": "A6bdaiRJS9txZ8e4QG1f4FGT9nF6kxPBN3LbNzuBBi7R",
+   "quintile": 1,
+   "realized_sol": 0.041318,
+   "runners": 1,
+   "swaps_per_day": 13.87
+  },
+  {
+   "address": "A7xvXEVMoH6eJrc6ZmNxgwdmDHwCsKu2NSmyFBqkq6cT",
+   "quintile": 2,
+   "realized_sol": -0.104554,
+   "runners": 10,
+   "swaps_per_day": 56.801
+  },
+  {
+   "address": "A8ah8KDeo8JYRWjuFKrf4CgXiLZR4jvWBovrx8TTeVKX",
+   "quintile": 1,
+   "realized_sol": -6.485085,
+   "runners": 6,
+   "swaps_per_day": 36.987
+  },
+  {
+   "address": "A9SjZKyPUxLZG8K34u2f5KchsRBTKiaTvsdv7mL9GD8A",
+   "quintile": 1,
+   "realized_sol": 0.03753,
+   "runners": 1,
+   "swaps_per_day": 8.916
+  },
+  {
+   "address": "A9YikwjvABL9pehu2e5J1NY4maYhNxBKPXhbnWZbWz3s",
+   "quintile": 1,
+   "realized_sol": -0.205687,
+   "runners": 6,
+   "swaps_per_day": 42.27
+  },
+  {
+   "address": "AAAAAiUxPMfuCUqDJQfWFEwvpX3C7DjqgYttNQNgMK5X",
+   "quintile": 4,
+   "realized_sol": -7.411346,
+   "runners": 11,
+   "swaps_per_day": 456.719
+  },
+  {
+   "address": "ABD2EgcdtLnXstNrrZapAE1jH7if849e4LxmzuChEUx6",
+   "quintile": 0,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 0.66
+  },
+  {
+   "address": "AEfqu6dSjRDhrao5bZzRh4BW4ZJAofB5SrTf9VKGCqjH",
+   "quintile": 3,
+   "realized_sol": -6.529413,
+   "runners": 6,
+   "swaps_per_day": 116.244
+  },
+  {
+   "address": "AEqy4Ko2DnnptjP1tLTXDKiqhTojSYRVsiBjgMkDAj6",
+   "quintile": 2,
+   "realized_sol": -0.09931,
+   "runners": 5,
+   "swaps_per_day": 53.499
+  },
+  {
+   "address": "AEwkbdzJ4FTuin2gwGoSsXWEhBuF5DysJ68zCXwGQDwf",
+   "quintile": 0,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 0.33
+  },
+  {
+   "address": "AF7XwKBcjsNES9iWAyQadLorKRueC957rtJo2R5M148F",
+   "quintile": 3,
+   "realized_sol": 2.261799,
+   "runners": 1,
+   "swaps_per_day": 117.565
+  },
+  {
+   "address": "AH5hvbqJQJcEa2rzSKHywwjUXEu3rjJSJreK4gRYMCfs",
+   "quintile": 0,
+   "realized_sol": -0.030338,
+   "runners": 1,
+   "swaps_per_day": 2.642
+  },
+  {
+   "address": "AJQyLEzt2RGwiKTagurqur9P4Q2QRphNHS5vtxWKhzzU",
+   "quintile": 0,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 0.0
+  },
+  {
+   "address": "AJjpVZWnZpzKPDyJ781ok791zqZZZ5jokfZEWEnkrzjD",
+   "quintile": 2,
+   "realized_sol": -14.779061,
+   "runners": 2,
+   "swaps_per_day": 82.559
+  },
+  {
+   "address": "AQajSAmMgLxkSVSno5vrweKRpT9joLLMJNrdgYxmYHUj",
+   "quintile": 0,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 0.991
+  },
+  {
+   "address": "AQdBYZNy3BZ1vouGUjA1w9Ay7aq7kH5UQSuh4LQWKotY",
+   "quintile": 2,
+   "realized_sol": -30.996036,
+   "runners": 6,
+   "swaps_per_day": 88.834
+  },
+  {
+   "address": "AR44VA7v2GNcwxc2ygTxUrJsPGZpT9huXfbZADteWtSY",
+   "quintile": 3,
+   "realized_sol": -19.679904,
+   "runners": 5,
+   "swaps_per_day": 103.695
+  },
+  {
+   "address": "ARmA8dzxBGfU8Q3fM9ahemgm9ASYBVhxXwYGpkVUsDE7",
+   "quintile": 3,
+   "realized_sol": -1.841194,
+   "runners": 5,
+   "swaps_per_day": 158.844
+  },
+  {
+   "address": "ASgrS6LLFWovMkawxvurE2KBF2drJjWk1qe76RHS7RXa",
+   "quintile": 2,
+   "realized_sol": -0.017047,
+   "runners": 5,
+   "swaps_per_day": 51.847
+  },
+  {
+   "address": "ATDHpeUuKhoBBs8EcANRAyMefayJqRJeQsxcLU6YArMh",
+   "quintile": 2,
+   "realized_sol": -3.019475,
+   "runners": 5,
+   "swaps_per_day": 64.727
+  },
+  {
+   "address": "ATF9j8db9L68fKHfyM4kpQTN689uDrMjQFKG4aAPTMXw",
+   "quintile": 0,
+   "realized_sol": -0.002925,
+   "runners": 1,
+   "swaps_per_day": 1.321
+  },
+  {
+   "address": "AUUqXBC1Fi4WkomYhW9dZ9R3aHSgmxnkKtmWmfvdAmwz",
+   "quintile": 4,
+   "realized_sol": -17.923534,
+   "runners": 9,
+   "swaps_per_day": 214.655
+  },
+  {
+   "address": "AUW1V71HvzC3V4qqdGXNg5CJA4334VMg6p9PDh4ZTviu",
+   "quintile": 0,
+   "realized_sol": -0.008892,
+   "runners": 1,
+   "swaps_per_day": 1.321
+  },
+  {
+   "address": "AUu8nMoeV3qJb4HmKJD5sNEXQ3TMgyHu884JYu2zYR1F",
+   "quintile": 0,
+   "realized_sol": -0.06242,
+   "runners": 2,
+   "swaps_per_day": 4.293
+  },
+  {
+   "address": "AVLsUqxYRyY2nWd3oMSBM3mnBicJZE3WPjFWCLuyXRVC",
+   "quintile": 3,
+   "realized_sol": -1.570906,
+   "runners": 6,
+   "swaps_per_day": 166.77
+  },
+  {
+   "address": "AXhnjTJAvLD8SMVUk6dxdafgP93FKzxNuKzDwW4q7wLe",
+   "quintile": 1,
+   "realized_sol": -1.862855,
+   "runners": 5,
+   "swaps_per_day": 33.684
+  },
+  {
+   "address": "AcReG4YZW56TkLQdN7AeM44h1vFKrSo2aajo8rwRRYVG",
+   "quintile": 2,
+   "realized_sol": -0.482656,
+   "runners": 5,
+   "swaps_per_day": 67.699
+  },
+  {
+   "address": "AfC3C2zfaQRAiz8UypHtSku4d2Dy9Kq4hASZwmYdcF7N",
+   "quintile": 2,
+   "realized_sol": -13.002489,
+   "runners": 6,
+   "swaps_per_day": 46.233
+  },
+  {
+   "address": "AiVU51gZiVwAcG5zReeJLSkMCHqnx1Kcw7xZoEyj8Fai",
+   "quintile": 1,
+   "realized_sol": -0.0077,
+   "runners": 1,
+   "swaps_per_day": 24.438
+  },
+  {
+   "address": "AjLUz3RM344Z7HQ9QzEiZVu8pbWQcURwk87AS1jokoNV",
+   "quintile": 0,
+   "realized_sol": -0.009455,
+   "runners": 1,
+   "swaps_per_day": 1.321
+  },
+  {
+   "address": "AkEgWRd4JRwcuZT69CK7TETKWSAgSrKsgjjqs84pdwLF",
+   "quintile": 3,
+   "realized_sol": -0.728725,
+   "runners": 6,
+   "swaps_per_day": 127.802
+  },
+  {
+   "address": "Ake3LcHTM8jUGNQVewyVnDtRiy9YNBGHegynCbxTYRbr",
+   "quintile": 4,
+   "realized_sol": -14.294867,
+   "runners": 8,
+   "swaps_per_day": 594.098
+  },
+  {
+   "address": "Aszf4HngoGckL9ufUgMbtucJ9raJ6uJijYy4bSCQFvq5",
+   "quintile": 0,
+   "realized_sol": -0.238116,
+   "runners": 1,
+   "swaps_per_day": 1.321
+  },
+  {
+   "address": "AvRUT78cCzWa7EZk8JhoMMAwF3KNGBfvbLTYnbWMDi6k",
+   "quintile": 0,
+   "realized_sol": -0.632821,
+   "runners": 1,
+   "swaps_per_day": 0.66
+  },
+  {
+   "address": "Aviv8GboDaosPfCCfkdp2wJakMaZUijeuPjTvfmmZcy3",
+   "quintile": 2,
+   "realized_sol": -7.192911,
+   "runners": 5,
+   "swaps_per_day": 71.331
+  },
+  {
+   "address": "AwQaAyy4QEJhLErR3xmk3yk4uAAvPxtbfSRxSmKdBS6B",
+   "quintile": 0,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 0.0
+  },
+  {
+   "address": "Awp1GePXkotSwZes5o7FPzGvLCzpt5PaGyT1jXrdCDyb",
+   "quintile": 1,
+   "realized_sol": -0.116732,
+   "runners": 5,
+   "swaps_per_day": 39.298
+  },
+  {
+   "address": "AwzonHKQqkCdQRQWEvvwA3zNphTAJpmVvjAXBQmwz5yM",
+   "quintile": 1,
+   "realized_sol": -0.050458,
+   "runners": 7,
+   "swaps_per_day": 26.419
+  },
+  {
+   "address": "Axf8YZZk6diCB6YxVWC8ergC6pWLKimgxjAiZBJ5fYof",
+   "quintile": 3,
+   "realized_sol": -0.796527,
+   "runners": 5,
+   "swaps_per_day": 178.989
+  },
+  {
+   "address": "AyeFo1fArqYFu8suwLA5qFHzKmCfQH9dk4smt12ERa7Q",
+   "quintile": 2,
+   "realized_sol": -0.421409,
+   "runners": 5,
+   "swaps_per_day": 91.476
+  },
+  {
+   "address": "AzdVWc2JNFNfTkRKgWZ8Wr3RapUxWC2gh1Qcgj6sMeH4",
+   "quintile": 0,
+   "realized_sol": -0.012952,
+   "runners": 1,
+   "swaps_per_day": 3.633
+  },
+  {
+   "address": "B1pB4mvZfHYkjjAZLFr9oHXMe6Djepotv6UF94w4csvR",
+   "quintile": 2,
+   "realized_sol": -4.017253,
+   "runners": 9,
+   "swaps_per_day": 91.146
+  },
+  {
+   "address": "B22CAqaPxJprNHyVfdRu19SvrvB8yCae76ZsoRpKu7aU",
+   "quintile": 1,
+   "realized_sol": -0.204419,
+   "runners": 5,
+   "swaps_per_day": 40.619
+  },
+  {
+   "address": "B2vn7AHfnps7sWVZtCzaMPNCY6e8jEQSZi1LvMNYg9Zk",
+   "quintile": 2,
+   "realized_sol": -0.557004,
+   "runners": 5,
+   "swaps_per_day": 63.406
+  },
+  {
+   "address": "B3VFAH3Rm4zQs3NZZUfr8UB5GSYD1xqNHNeQEgDhyhvk",
+   "quintile": 0,
+   "realized_sol": -7.387533,
+   "runners": 1,
+   "swaps_per_day": 1.651
+  },
+  {
+   "address": "B3fiGBCFHYB2xZCLSpPD9uD1mja71xqfiLDEfkuVxnTT",
+   "quintile": 3,
+   "realized_sol": -1.246555,
+   "runners": 5,
+   "swaps_per_day": 158.844
+  },
+  {
+   "address": "B4ZBVvtdm8AM1H4uPpSQHQJ3KDsfCLVdATeEegQYVeHy",
+   "quintile": 0,
+   "realized_sol": -2.118819,
+   "runners": 1,
+   "swaps_per_day": 1.981
+  },
+  {
+   "address": "B4kr9EDhU4AiJ3Q11CLH55p9qeb3mzwggrgNo1PRn2Sm",
+   "quintile": 1,
+   "realized_sol": -0.076287,
+   "runners": 1,
+   "swaps_per_day": 11.228
+  },
+  {
+   "address": "B6Qvt6vNp5fXsEGEjG99GWb7esSngKS8LZV8omQ6xMfD",
+   "quintile": 2,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 52.178
+  },
+  {
+   "address": "B6ZW2ydEoaRGcSEE2KqhLkFReFnjmJDxGvGHxDD3sy5F",
+   "quintile": 1,
+   "realized_sol": -0.504683,
+   "runners": 5,
+   "swaps_per_day": 9.907
+  },
+  {
+   "address": "B9rUMerazdXqAHQ5ESg7Rc2e2nzynYaaDLCbY3GxpY3S",
+   "quintile": 2,
+   "realized_sol": -0.245722,
+   "runners": 5,
+   "swaps_per_day": 47.554
+  },
+  {
+   "address": "BAhJzGBtjU7hKmoSdVZyJ5xoqpKxbT9k7ssTmpLJkGw4",
+   "quintile": 2,
+   "realized_sol": -8.820924,
+   "runners": 7,
+   "swaps_per_day": 56.14
+  },
+  {
+   "address": "BAmrEKjoF5HZjhWtkkMLtgGRQ4WXRKtn7YSxpDUpkh5y",
+   "quintile": 3,
+   "realized_sol": -0.401908,
+   "runners": 13,
+   "swaps_per_day": 101.383
+  },
+  {
+   "address": "BBy7qmzcnUzktVcJQCTz4bqz2amUyf966PBPoRqp3AF2",
+   "quintile": 1,
+   "realized_sol": -0.092715,
+   "runners": 4,
+   "swaps_per_day": 6.275
+  },
+  {
+   "address": "BCBaPn5bWnqYNaCf7a26hR7mr1botc7yPpuBNauDYhU",
+   "quintile": 2,
+   "realized_sol": -0.176829,
+   "runners": 2,
+   "swaps_per_day": 88.173
+  },
+  {
+   "address": "BFMpCuPMmHpSMvfZQ2WE5FdC4FMz12LuyZpN7UY3G3uP",
+   "quintile": 0,
+   "realized_sol": -9.893866,
+   "runners": 1,
+   "swaps_per_day": 2.312
+  },
+  {
+   "address": "BFWWZpFNps8GuQg5hPrCRuSMYRX5Jk8a1U1er4RXVQkr",
+   "quintile": 4,
+   "realized_sol": -1.576314,
+   "runners": 8,
+   "swaps_per_day": 488.752
+  },
+  {
+   "address": "BHwFuy3jeqqoVHDoQTBmkwA7eoep44iRhznkwrhdk9jh",
+   "quintile": 3,
+   "realized_sol": -8.231232,
+   "runners": 5,
+   "swaps_per_day": 179.319
+  },
+  {
+   "address": "BJMZU3yBmUZzq5o7S8omCDHUuYcNNKa2sBUHennKtQGk",
+   "quintile": 4,
+   "realized_sol": -3.584163,
+   "runners": 6,
+   "swaps_per_day": 252.302
+  },
+  {
+   "address": "BJxfpDRxaYUugxQ4wX9shCgcAZTYJ84eZoqeEAaWWmD9",
+   "quintile": 3,
+   "realized_sol": -0.200911,
+   "runners": 5,
+   "swaps_per_day": 100.723
+  },
+  {
+   "address": "BLY75Rz9Ds1hz6Ur2W97GKqnenZrYqsU8JQbbxXUKHaD",
+   "quintile": 1,
+   "realized_sol": -0.029671,
+   "runners": 1,
+   "swaps_per_day": 24.438
+  },
+  {
+   "address": "BLcT37U85U4QZwGFWKuC6GLGpDvGAHeBeUCmAThjHYuL",
+   "quintile": 0,
+   "realized_sol": -0.068735,
+   "runners": 1,
+   "swaps_per_day": 1.651
+  },
+  {
+   "address": "BMEWzjnHFoPumQrCBcBbDg8cNQ7Q7E97iJ6KqFPpgTjm",
+   "quintile": 0,
+   "realized_sol": -10.730568,
+   "runners": 1,
+   "swaps_per_day": 4.623
+  },
+  {
+   "address": "BQGstjx5t9hFFYK2qasvrSChNFceAExtvyHPpgRhijiw",
+   "quintile": 3,
+   "realized_sol": -3.091524,
+   "runners": 12,
+   "swaps_per_day": 144.974
+  },
+  {
+   "address": "BRANCHVDL53igBiYuvrEfZazXJm24qKQJhyXBUm7z7V",
+   "quintile": 3,
+   "realized_sol": -16.353537,
+   "runners": 5,
+   "swaps_per_day": 139.36
+  },
+  {
+   "address": "BSLcQ6xexmJpJT9ERDpDkbvjRQCjka656T33VUEw21R9",
+   "quintile": 2,
+   "realized_sol": -2.571886,
+   "runners": 6,
+   "swaps_per_day": 64.727
+  },
+  {
+   "address": "BV66b15pZ8vUJV86MVopcDW5uY26mnvnkFnQ8XyUpiHv",
+   "quintile": 4,
+   "realized_sol": -2.529635,
+   "runners": 13,
+   "swaps_per_day": 786.626
+  },
+  {
+   "address": "BaC8hwFF1xgSgQTtwtNbTcMpFcTD2WYH4pYuwWx8uGsP",
+   "quintile": 1,
+   "realized_sol": 0.351604,
+   "runners": 1,
+   "swaps_per_day": 21.796
+  },
+  {
+   "address": "BaipTjS7piWBnrvjgwA3V5Wtw71kBbNAvdcA7bqncGtk",
+   "quintile": 0,
+   "realized_sol": -0.914466,
+   "runners": 1,
+   "swaps_per_day": 2.312
+  },
+  {
+   "address": "BdQ7Docbvnapz2orov9xFesE8UC9ZA4P1VEWSyF55MkV",
+   "quintile": 0,
+   "realized_sol": -0.566291,
+   "runners": 1,
+   "swaps_per_day": 0.66
+  },
+  {
+   "address": "BdwVhz762jrqsQ3aM7w3yvzVXHRX5oE65ab8XnC2kReP",
+   "quintile": 2,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 52.838
+  },
+  {
+   "address": "BfQpzWka4uErHrP9NvqDuitDdqS4ovYVTtP7YNjWfbTW",
+   "quintile": 4,
+   "realized_sol": -44.857325,
+   "runners": 5,
+   "swaps_per_day": 193.85
+  },
+  {
+   "address": "BfRqgNTgR2grDUFHxKGF67bRb9C4Tq9yHrnnaozMjpFP",
+   "quintile": 1,
+   "realized_sol": 156.983258,
+   "runners": 1,
+   "swaps_per_day": 7.265
+  },
+  {
+   "address": "BfZJDayNmQVrKn6uB8djVrTdhofUeSeNj9x4XCBsxg55",
+   "quintile": 4,
+   "realized_sol": -1.786003,
+   "runners": 5,
+   "swaps_per_day": 664.108
+  },
+  {
+   "address": "Bn6xGWYg4D2r1aPTwNrdxdDoHNoR8y39QzPoZR6UL9Co",
+   "quintile": 2,
+   "realized_sol": -11.355914,
+   "runners": 5,
+   "swaps_per_day": 78.927
+  },
+  {
+   "address": "BnpW2L4FNo5MV16qh74xBZvDBwa5roufro5Y6BA82iER",
+   "quintile": 0,
+   "realized_sol": -0.013591,
+   "runners": 1,
+   "swaps_per_day": 1.321
+  },
+  {
+   "address": "BoLkrcGY8yABEDtpPTtrEyJKYHmFNEW4LeXNTmwtUAsy",
+   "quintile": 2,
+   "realized_sol": -0.295162,
+   "runners": 5,
+   "swaps_per_day": 59.443
+  },
+  {
+   "address": "Bp4hdBHbAbhYDoGgxsG1iqxr8zEbzwQWtmAHz5c4oUpo",
+   "quintile": 3,
+   "realized_sol": -1.235769,
+   "runners": 5,
+   "swaps_per_day": 98.741
+  },
+  {
+   "address": "BrobnvxKkBcJpqvETJCfDnxDrB23E98b7zZDqfNT7LSt",
+   "quintile": 3,
+   "realized_sol": -0.135307,
+   "runners": 5,
+   "swaps_per_day": 177.007
+  },
+  {
+   "address": "Bu1zFx9rjZENCVLyoopSh3kQt2Dxf44nvedBw2UVMjsY",
+   "quintile": 3,
+   "realized_sol": -7.014116,
+   "runners": 6,
+   "swaps_per_day": 111.29
+  },
+  {
+   "address": "BuW7wuFLwX79Vze4RuiYDdZaU9Y1z6qCbjE6kQFrapaG",
+   "quintile": 4,
+   "realized_sol": -2.01089,
+   "runners": 5,
+   "swaps_per_day": 301.837
+  },
+  {
+   "address": "ButwXvFCaqq6Y8oxXYBTQRwsnkq1qH35FqrJ8AFSHAmV",
+   "quintile": 4,
+   "realized_sol": -18.87334,
+   "runners": 8,
+   "swaps_per_day": 236.45
+  },
+  {
+   "address": "BvGLcN7jpMTUeBQvqJHdEhtXmrHtqQDi8XonGAv17JDn",
+   "quintile": 2,
+   "realized_sol": -1.729813,
+   "runners": 5,
+   "swaps_per_day": 95.439
+  },
+  {
+   "address": "BvLLAYmxDMGBA7e62CjZZ7j72czYqtJTcqNMbfNFKZkZ",
+   "quintile": 2,
+   "realized_sol": -0.143158,
+   "runners": 1,
+   "swaps_per_day": 55.15
+  },
+  {
+   "address": "BwcNEqimzZ9tzWPVMPkYD7ULXiKtA8eCjRCSSHgYDgjW",
+   "quintile": 4,
+   "realized_sol": -5.191436,
+   "runners": 6,
+   "swaps_per_day": 223.571
+  },
+  {
+   "address": "BxPBGUZBMf8zuXr95V3figmESyGAjSG4ijiNXDFRzskJ",
+   "quintile": 3,
+   "realized_sol": -1.15463,
+   "runners": 7,
+   "swaps_per_day": 178.989
+  },
+  {
+   "address": "BxjRD8SZct79Wj6gr9EeGB6cZYSW8DSLHshmsU7mYuw9",
+   "quintile": 4,
+   "realized_sol": -0.522152,
+   "runners": 5,
+   "swaps_per_day": 282.353
+  },
+  {
+   "address": "C31D1pCVxkHVrno9tEgCpYHmxT9qUVKMf45AA1TGHJMR",
+   "quintile": 2,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 54.159
+  },
+  {
+   "address": "C35EQdVvunws82uP5Aqoa6sGQdz3yxsoKUxrEAFRe4bH",
+   "quintile": 1,
+   "realized_sol": -0.129142,
+   "runners": 1,
+   "swaps_per_day": 12.219
+  },
+  {
+   "address": "C3Fsupk3FPoKXmHzuC4pyxr1DQq563rv4CNAzgVGepKA",
+   "quintile": 1,
+   "realized_sol": -0.030821,
+   "runners": 1,
+   "swaps_per_day": 9.577
+  },
+  {
+   "address": "C3zr89iFh9fd6uAptWYTUHpm5mtWutGAyfgFntPqAKCc",
+   "quintile": 2,
+   "realized_sol": -0.85167,
+   "runners": 5,
+   "swaps_per_day": 50.857
+  },
+  {
+   "address": "C6GuGAyEaGFG7sjNVLtAj56EggAL3ASEeGNK4auETEjD",
+   "quintile": 4,
+   "realized_sol": -23.687648,
+   "runners": 6,
+   "swaps_per_day": 194.51
+  },
+  {
+   "address": "C7Ep1ZS7Qt85bRABTSAmfT3nitZboXTasTks2PUP4kiz",
+   "quintile": 4,
+   "realized_sol": -8.465774,
+   "runners": 6,
+   "swaps_per_day": 252.302
+  },
+  {
+   "address": "C8VYwconfGXayHdJLjgJR4hAwKMcv1TWzMtsfX1vuSd1",
+   "quintile": 1,
+   "realized_sol": -0.319983,
+   "runners": 5,
+   "swaps_per_day": 11.228
+  },
+  {
+   "address": "CBNWWoUXZfAuNW3TE7k8xKnxZojKBFMnUhPHrWCyKAH2",
+   "quintile": 1,
+   "realized_sol": -0.074698,
+   "runners": 1,
+   "swaps_per_day": 8.916
+  },
+  {
+   "address": "CDh1umwrx5LTxVzwMymrsfLdTTVzbtVuJoYTYCyqQNUF",
+   "quintile": 2,
+   "realized_sol": -0.91613,
+   "runners": 6,
+   "swaps_per_day": 94.448
+  },
+  {
+   "address": "CDnoGdsyL2bwZwWoFMMSSgThqDCfcQVTDJBQJq24ArVE",
+   "quintile": 1,
+   "realized_sol": -0.562825,
+   "runners": 5,
+   "swaps_per_day": 23.777
+  },
+  {
+   "address": "CDwnjrCv5zMxw5sfRqMzkGrBkXrqd1yjhnaRkfQxcyDR",
+   "quintile": 0,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 0.66
+  },
+  {
+   "address": "CJhf7uawjdHmxb3nrpLBcUcDzgiy1TWWiBbXtEjyjtRQ",
+   "quintile": 4,
+   "realized_sol": -3.815091,
+   "runners": 6,
+   "swaps_per_day": 315.377
+  },
+  {
+   "address": "CLAnDV2fA8giDQN2yFLbGAzFbcVU78natJm7KhfdZeib",
+   "quintile": 4,
+   "realized_sol": -1.298487,
+   "runners": 2,
+   "swaps_per_day": 254.944
+  },
+  {
+   "address": "CPDee7azhkQek6h4iHQrkm82BZxepjd1AdfuZ2fCWMzG",
+   "quintile": 1,
+   "realized_sol": -0.075113,
+   "runners": 1,
+   "swaps_per_day": 25.098
+  },
+  {
+   "address": "CQUX7KPFtzJTMtruroo1hMT8j4NnaE63efTF6UayC59q",
+   "quintile": 1,
+   "realized_sol": 0.0,
+   "runners": 2,
+   "swaps_per_day": 25.428
+  },
+  {
+   "address": "CSRaX7wsK95ktPeMqjoRMvwetU4qGANKN9LTrVM53bC",
+   "quintile": 0,
+   "realized_sol": 0.004121,
+   "runners": 1,
+   "swaps_per_day": 0.66
+  },
+  {
+   "address": "CUunAmGHWRaJqjdXWKG1vRZiuSR35345TEC3wyy6ukV",
+   "quintile": 1,
+   "realized_sol": -0.027658,
+   "runners": 1,
+   "swaps_per_day": 9.577
+  },
+  {
+   "address": "CVasN7idGBNecJa83a3dwhtgimou8DK4e8XdMgDJsU3A",
+   "quintile": 2,
+   "realized_sol": -0.256277,
+   "runners": 6,
+   "swaps_per_day": 93.127
+  },
+  {
+   "address": "CVi2VZpmJQxo9uC32ag7bZwZvX7V24qbvFP3CUeAWp4N",
+   "quintile": 0,
+   "realized_sol": -0.037981,
+   "runners": 1,
+   "swaps_per_day": 1.981
+  },
+  {
+   "address": "CWYGe6TbE4JSBAvRbSQD1NUQNmBqLKxgGVsgQjBWYeN4",
+   "quintile": 0,
+   "realized_sol": -0.002926,
+   "runners": 1,
+   "swaps_per_day": 1.321
+  },
+  {
+   "address": "CY7K3XSWrsPvhH6oE342ARJSXk6C62AFqfTsd9LzvAay",
+   "quintile": 0,
+   "realized_sol": -1.816047,
+   "runners": 1,
+   "swaps_per_day": 0.991
+  },
+  {
+   "address": "CeFi6uV3cX68UXBJGPV7G6gYjfjnsXeRM9WSgjerUuge",
+   "quintile": 3,
+   "realized_sol": -1.399496,
+   "runners": 5,
+   "swaps_per_day": 104.025
+  },
+  {
+   "address": "CeM1uEJTuvWTBtvxibnwt8yhmjh7bpqquPVetbTEjspH",
+   "quintile": 3,
+   "realized_sol": -0.474583,
+   "runners": 5,
+   "swaps_per_day": 139.36
+  },
+  {
+   "address": "Cf6ucrhDaegGH5ragMcfVPReEC7eMHwZr13Jr2LVSvFr",
+   "quintile": 3,
+   "realized_sol": -1.102575,
+   "runners": 7,
+   "swaps_per_day": 143.653
+  },
+  {
+   "address": "Cif4Px2ehT5feZdikzQJ2znnrn4gPZtvPHnnDo1nY1m2",
+   "quintile": 3,
+   "realized_sol": -0.381159,
+   "runners": 5,
+   "swaps_per_day": 126.151
+  },
+  {
+   "address": "CiwPxkfSD1oJBF8qhobydF4SAfB2czQHkfratwt87DD7",
+   "quintile": 2,
+   "realized_sol": -3.637155,
+   "runners": 5,
+   "swaps_per_day": 56.471
+  },
+  {
+   "address": "CmDhxm7PLVVRYkg7QbGNNp2cMRWSoFJEJVE85dNwLFvk",
+   "quintile": 3,
+   "realized_sol": -1.25479,
+   "runners": 5,
+   "swaps_per_day": 157.193
+  },
+  {
+   "address": "CqziDkxt6pqvjCjARgs2C3ibATZtKFqH1eMTrVaMUHRc",
+   "quintile": 4,
+   "realized_sol": -2.433755,
+   "runners": 10,
+   "swaps_per_day": 408.834
+  },
+  {
+   "address": "CtWM4U9ftX8jJjLFJQniqcoEsgJDDTNLecJGKQCdHFGm",
+   "quintile": 3,
+   "realized_sol": -3.338993,
+   "runners": 5,
+   "swaps_per_day": 160.165
+  },
+  {
+   "address": "CuHyXv5QfS9NP9RvfKLvxJkfFMdpAG8EQtyhMwstfubF",
+   "quintile": 0,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 0.0
+  },
+  {
+   "address": "CuTZSvBKgcL7ANY7Ehh37jsNr99rHSzCTeczL7jTDXaf",
+   "quintile": 0,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 0.0
+  },
+  {
+   "address": "Cx2S31bWuRPyE56ZGo5WLVo9dh3PUbUkGR2YYaVQpVxt",
+   "quintile": 0,
+   "realized_sol": -0.047817,
+   "runners": 1,
+   "swaps_per_day": 1.981
+  },
+  {
+   "address": "D19vYTSWjd4ey7tEJgcEvbPNgV9DkUis74wzGrHNiA2m",
+   "quintile": 1,
+   "realized_sol": -5.160476,
+   "runners": 5,
+   "swaps_per_day": 31.703
+  },
+  {
+   "address": "D49YwKzWasDHjHqx37fkHHebBFZmYKLxfwACanpwWooP",
+   "quintile": 0,
+   "realized_sol": -0.123825,
+   "runners": 1,
+   "swaps_per_day": 3.302
+  },
+  {
+   "address": "D8na6cgPt5ndncmzZJNyofVMeRnRBnsj5VWjznY4C7yt",
+   "quintile": 4,
+   "realized_sol": -0.122008,
+   "runners": 10,
+   "swaps_per_day": 243.055
+  },
+  {
+   "address": "D9yZHoogecZefKSDtipZ4gqSaPotuRtQ8kEiAW2FzM7f",
+   "quintile": 4,
+   "realized_sol": -1.790142,
+   "runners": 6,
+   "swaps_per_day": 280.372
+  },
+  {
+   "address": "DBkbEPKpt9fLPAujMm4VeMVX6pi3eft3XeNRAh3CyYKs",
+   "quintile": 0,
+   "realized_sol": -0.151421,
+   "runners": 1,
+   "swaps_per_day": 5.944
+  },
+  {
+   "address": "DDrUDi5DYim728SWgN5JoszWSTjTV3X8RX5g4YHiEknH",
+   "quintile": 1,
+   "realized_sol": 0.850523,
+   "runners": 1,
+   "swaps_per_day": 6.935
+  },
+  {
+   "address": "DEqCDsA89p8EmLwWhh4zmi4MifnsUpZ2j8itXTHfRrVb",
+   "quintile": 2,
+   "realized_sol": -0.403051,
+   "runners": 1,
+   "swaps_per_day": 96.429
+  },
+  {
+   "address": "DErQw7qzjukGDrX4VjnJY3y9xahxZypw2xg5mtfFjN1h",
+   "quintile": 1,
+   "realized_sol": -0.523479,
+   "runners": 3,
+   "swaps_per_day": 13.21
+  },
+  {
+   "address": "DGzNvZPEHuANkB9JuiV7NMWKi8rfeJMXo5fttmfhv1zh",
+   "quintile": 4,
+   "realized_sol": -11.625521,
+   "runners": 6,
+   "swaps_per_day": 543.902
+  },
+  {
+   "address": "DHF8pFrXyZ1TdjXE1wjZPRonnRiDqjxAtmkWCEKebd1D",
+   "quintile": 1,
+   "realized_sol": -0.821909,
+   "runners": 5,
+   "swaps_per_day": 38.308
+  },
+  {
+   "address": "DJaBNvevJotDZB7nTHaXUoW8FgXH3ji6KV2LDjzk1VLD",
+   "quintile": 1,
+   "realized_sol": -0.126085,
+   "runners": 1,
+   "swaps_per_day": 6.275
+  },
+  {
+   "address": "DJze9rksBmd1VsLXCZeE7uU92rGVuGd2e9q8WmDeC5Rv",
+   "quintile": 3,
+   "realized_sol": -0.036881,
+   "runners": 10,
+   "swaps_per_day": 131.435
+  },
+  {
+   "address": "DPVYLVyMAortZkCT2o43ts2DUpLV5gLBH5PcDaQQB4Li",
+   "quintile": 0,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 0.0
+  },
+  {
+   "address": "DSMecWvvQth17DFErkCQSryxtXZ2KptjovZXhtAieJNP",
+   "quintile": 1,
+   "realized_sol": -1.66134,
+   "runners": 1,
+   "swaps_per_day": 18.824
+  },
+  {
+   "address": "DUt2fTZg7R754piWjuQbPvwXy3zVrYHQEC1ehwAMrZBL",
+   "quintile": 4,
+   "realized_sol": -2.067578,
+   "runners": 5,
+   "swaps_per_day": 249.33
+  },
+  {
+   "address": "DWJCCABL7sxpSCrr4mPgpUsrfx4ChTiAKX2oeL23znAN",
+   "quintile": 0,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 0.33
+  },
+  {
+   "address": "DWQ28Mnu2LV7CGzbHtzbFXWFvcjkRx9oTJJaZtLwArDS",
+   "quintile": 0,
+   "realized_sol": -0.455867,
+   "runners": 1,
+   "swaps_per_day": 3.963
+  },
+  {
+   "address": "DXSVBv3RDTtYHFcVFZt1DigViazv2am7hFXdCgy2HfNo",
+   "quintile": 1,
+   "realized_sol": -0.004656,
+   "runners": 1,
+   "swaps_per_day": 16.182
+  },
+  {
+   "address": "DadxMpkbjPYgCToUo5uzYn43Nr8aR4cTci97ZBJqjpoy",
+   "quintile": 1,
+   "realized_sol": 0.0,
+   "runners": 2,
+   "swaps_per_day": 25.428
+  },
+  {
+   "address": "DcVTD3QbfmNnaZAHsZB3QXGRuJdipudnJYARLSZYcn3s",
+   "quintile": 0,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 0.33
+  },
+  {
+   "address": "DcccJATJ8iVXvA5MHrxe8bfavdPSvix8HoXzRgfwmmmk",
+   "quintile": 3,
+   "realized_sol": -3.268341,
+   "runners": 5,
+   "swaps_per_day": 108.978
+  },
+  {
+   "address": "DdNHD4JFTQk5n9LYj7Th5b9ipyyqAfmDuFQeyyiPscBW",
+   "quintile": 2,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 52.178
+  },
+  {
+   "address": "DeSvhVxbNyjcQQ1oRPK7eGuSMujiNZw1gtZXYu8QFQMa",
+   "quintile": 3,
+   "realized_sol": -1.819389,
+   "runners": 6,
+   "swaps_per_day": 118.886
+  },
+  {
+   "address": "DfDrkB5oR1urNyD9a3XYQYoE2gaQFUkdW1ZGDJDwoEam",
+   "quintile": 2,
+   "realized_sol": -0.20189,
+   "runners": 7,
+   "swaps_per_day": 83.22
+  },
+  {
+   "address": "DfYJ7vk4Sq7XbmtAb6GN4G5L3wxNjs49YFczUtMVUpsC",
+   "quintile": 4,
+   "realized_sol": -5.380769,
+   "runners": 8,
+   "swaps_per_day": 186.915
+  },
+  {
+   "address": "DiJh2PWtQwMK7kc7Q3NhCB51riA1bpGQZeCJJzZmkuq3",
+   "quintile": 2,
+   "realized_sol": 0.196365,
+   "runners": 3,
+   "swaps_per_day": 54.819
+  },
+  {
+   "address": "Dn8txFbGGXpWVZwCgVMtiKUxQbCgXguHYX2Y59mcsFgN",
+   "quintile": 2,
+   "realized_sol": -7.562187,
+   "runners": 1,
+   "swaps_per_day": 90.815
+  },
+  {
+   "address": "DnPy15SMu9a8QkPPQmk8CcYkNqvZiRUrsj8WZbMKPetd",
+   "quintile": 4,
+   "realized_sol": -0.124739,
+   "runners": 11,
+   "swaps_per_day": 192.198
+  },
+  {
+   "address": "Dsnz3cSAJXa5zRPP67VS98x69beTj6da1KmvEodWEExM",
+   "quintile": 3,
+   "realized_sol": -8.048067,
+   "runners": 5,
+   "swaps_per_day": 135.067
+  },
+  {
+   "address": "Duor6vd6fSW6VH7SR4JTzKVgScJ277hrAhCGM31yZPVD",
+   "quintile": 4,
+   "realized_sol": -86.019922,
+   "runners": 11,
+   "swaps_per_day": 756.905
+  },
+  {
+   "address": "Dv7ZZEMCq6Z3XTNjp7HCWf8S6p9T8BKZdVPpfajxoCqW",
+   "quintile": 1,
+   "realized_sol": -0.122802,
+   "runners": 1,
+   "swaps_per_day": 13.21
+  },
+  {
+   "address": "DwXV438iyh7K8wBWghu8D6ivnr55msLmCvVs5KN22o1n",
+   "quintile": 1,
+   "realized_sol": -0.096123,
+   "runners": 1,
+   "swaps_per_day": 8.256
+  },
+  {
+   "address": "DwZNakBkZdXtnrWe3agwhgbw2ftJf5hyVEroBUL3dDvV",
+   "quintile": 3,
+   "realized_sol": -19.194088,
+   "runners": 8,
+   "swaps_per_day": 113.272
+  },
+  {
+   "address": "Dwsd9ripGaBCxwgScwuaDPYAXXYHDct888ZueATWwvXy",
+   "quintile": 0,
+   "realized_sol": 0.033339,
+   "runners": 1,
+   "swaps_per_day": 5.944
+  },
+  {
+   "address": "DxctUWurPtvfH5zDMzWei7bjUFRcnuQiuy5wdct4iz1N",
+   "quintile": 2,
+   "realized_sol": -9.425487,
+   "runners": 5,
+   "swaps_per_day": 73.643
+  },
+  {
+   "address": "E1r58x1ERE77KMf4rDWVsTi91P9z2tuFLua6sXUnAgAY",
+   "quintile": 3,
+   "realized_sol": -0.942127,
+   "runners": 3,
+   "swaps_per_day": 143.323
+  },
+  {
+   "address": "E2XwSeqewRHqBZQZAnSn6NyC9pF17E9KWcFQzquUwZMi",
+   "quintile": 4,
+   "realized_sol": -4.006845,
+   "runners": 6,
+   "swaps_per_day": 223.571
+  },
+  {
+   "address": "E3GJFGfW6WCW8wM6FrVFrZEbtpFmQN7Z6yLoyc9uNNr1",
+   "quintile": 4,
+   "realized_sol": -18.944617,
+   "runners": 7,
+   "swaps_per_day": 265.181
+  },
+  {
+   "address": "E3z48g3Ld7vVVyh2BV2LB9Mh43tuq5ZQUyZD6RJ7T5Vf",
+   "quintile": 4,
+   "realized_sol": -7.157417,
+   "runners": 5,
+   "swaps_per_day": 194.84
+  },
+  {
+   "address": "E4RTY2BxzdFggK3Djne2BW67PVss6W75eLSS2LZDCwBe",
+   "quintile": 0,
+   "realized_sol": -22.826113,
+   "runners": 1,
+   "swaps_per_day": 4.954
+  },
+  {
+   "address": "E4ZPiTdpiusVrzzrCGEttitR1hdDEqagps9J57gzDeBv",
+   "quintile": 2,
+   "realized_sol": -3.082172,
+   "runners": 7,
+   "swaps_per_day": 60.434
+  },
+  {
+   "address": "E6GoRzSg9yZk31w1RUV9VLUcyaMaQgmejW6mUJwa1arf",
+   "quintile": 2,
+   "realized_sol": -0.440758,
+   "runners": 5,
+   "swaps_per_day": 55.48
+  },
+  {
+   "address": "E6oWi1ScJ3oLXsJyLkTq8kE24iUTVpmujhLUrPujtGVE",
+   "quintile": 0,
+   "realized_sol": -0.48448,
+   "runners": 1,
+   "swaps_per_day": 0.991
+  },
+  {
+   "address": "E86G9rygbGCVWw3WEoxXnxTCaGHvxieXuijt4LQoH1jf",
+   "quintile": 1,
+   "realized_sol": 0.701676,
+   "runners": 1,
+   "swaps_per_day": 7.265
+  },
+  {
+   "address": "E8HCr6vxczGcvxeXGzwuAiZqt9BstM1VxTxVrDsZd6iW",
+   "quintile": 2,
+   "realized_sol": -0.173346,
+   "runners": 7,
+   "swaps_per_day": 66.048
+  },
+  {
+   "address": "E8gzuYbXXWoEvndsPwNuz7dCVeBFtAzVRHWFLKr84hxp",
+   "quintile": 0,
+   "realized_sol": 0.0,
+   "runners": 5,
+   "swaps_per_day": 0.0
+  },
+  {
+   "address": "E9LE6bgfmPkFwhAD3mctCAAkvdEu2zeSNswoS546rsFw",
+   "quintile": 2,
+   "realized_sol": -0.26234,
+   "runners": 6,
+   "swaps_per_day": 95.769
+  },
+  {
+   "address": "ECqKhCeemJLaLQ1fLXMvCxB9xbuN2EmLYCfFzZWWNgnc",
+   "quintile": 2,
+   "realized_sol": -11.685069,
+   "runners": 8,
+   "swaps_per_day": 73.973
+  },
+  {
+   "address": "EEPaDhqRNn6VbLh7Z6RbLcNApxreLxjAfY9J1xpMdyjh",
+   "quintile": 2,
+   "realized_sol": -11.354974,
+   "runners": 6,
+   "swaps_per_day": 97.09
+  },
+  {
+   "address": "EGzKKaDat6aRgLFH6M3k7XK9NnBFAwLtMeUMeJmpi2KQ",
+   "quintile": 2,
+   "realized_sol": -12.10401,
+   "runners": 1,
+   "swaps_per_day": 56.801
+  },
+  {
+   "address": "EHdtPWSEcRNPwDsv78yWauCuJpJveGauaLQso9954Nn1",
+   "quintile": 2,
+   "realized_sol": -0.185227,
+   "runners": 6,
+   "swaps_per_day": 51.517
+  },
+  {
+   "address": "EHnP4KfSz87Rktoi1ztn8pUci2xyd2DMzxXWcDSjgr6r",
+   "quintile": 4,
+   "realized_sol": -11.23315,
+   "runners": 5,
+   "swaps_per_day": 336.182
+  },
+  {
+   "address": "EJzV4JKJDASmfm9cZs3aeUbypRGHFfDKuCXJF7TapQh2",
+   "quintile": 3,
+   "realized_sol": -0.886239,
+   "runners": 5,
+   "swaps_per_day": 130.774
+  },
+  {
+   "address": "ESJdtrqWgv2XKFgNyDQpcpwMtCyihQ5DXLp4az44GXeF",
+   "quintile": 2,
+   "realized_sol": -0.341353,
+   "runners": 8,
+   "swaps_per_day": 79.587
+  },
+  {
+   "address": "ESbKS7uS3j7P8y3j64ZZh4DuxaweXqHzt3cqEaM9M62g",
+   "quintile": 0,
+   "realized_sol": 0.067366,
+   "runners": 1,
+   "swaps_per_day": 0.66
+  },
+  {
+   "address": "ESkvsQ7cLnwk5wgTuqowV7PCNaeg9p18hoB53fKAnGFu",
+   "quintile": 2,
+   "realized_sol": 19.13471,
+   "runners": 1,
+   "swaps_per_day": 44.912
+  },
+  {
+   "address": "ETQGyy9Lce5JucdFtPHgahJAV6s7qd7T41Zsb95R6YmC",
+   "quintile": 3,
+   "realized_sol": -1.988187,
+   "runners": 5,
+   "swaps_per_day": 104.025
+  },
+  {
+   "address": "EV8mH8fDGdB62CUQDaZkQy1TPSoXv6U3kLgNw2zNH92F",
+   "quintile": 4,
+   "realized_sol": -1.52585,
+   "runners": 6,
+   "swaps_per_day": 553.479
+  },
+  {
+   "address": "EVyzTRcsMuQogoRcX3Q6ZoVHw7d4NpzRgbHt8mQ8NUxc",
+   "quintile": 2,
+   "realized_sol": -3.95132,
+   "runners": 6,
+   "swaps_per_day": 76.615
+  },
+  {
+   "address": "EWs1bTDKesztYU4Go7WLs9wtfbxbjAiaEf34ar9yyYtf",
+   "quintile": 2,
+   "realized_sol": -2.657005,
+   "runners": 7,
+   "swaps_per_day": 94.118
+  },
+  {
+   "address": "EWtH8TF1EQL8Pv55FKSzxeMZBL5KTLwVVGZqovFvERPJ",
+   "quintile": 0,
+   "realized_sol": -0.034094,
+   "runners": 1,
+   "swaps_per_day": 5.614
+  },
+  {
+   "address": "EX5xPmr3Bd8YJesLPpwZpj3BqQSXWA3Cn31UYMLkHx61",
+   "quintile": 2,
+   "realized_sol": -2.072513,
+   "runners": 5,
+   "swaps_per_day": 46.233
+  },
+  {
+   "address": "EZrNnszExKwpG2yuU9MhRpg9gscCckpsUtMeiXBwK1W6",
+   "quintile": 4,
+   "realized_sol": -0.687519,
+   "runners": 10,
+   "swaps_per_day": 227.204
+  },
+  {
+   "address": "EaFDyktPAPWB13bBeB5rjDfTWewjSmCAo29LfwzhaPEV",
+   "quintile": 2,
+   "realized_sol": -1.375783,
+   "runners": 5,
+   "swaps_per_day": 89.494
+  },
+  {
+   "address": "EbSfgndn5J2WYPYziY1jEbVVk2FY5cwCXCS5tNf1Ckh5",
+   "quintile": 4,
+   "realized_sol": -9.00121,
+   "runners": 5,
+   "swaps_per_day": 375.15
+  },
+  {
+   "address": "EcFo8RP4t3jcG2NRPJzkaVy7e778bm7iyxVLLNUKNxt6",
+   "quintile": 1,
+   "realized_sol": -0.122279,
+   "runners": 2,
+   "swaps_per_day": 25.428
+  },
+  {
+   "address": "Ee8HzqnZpQbQF1aVBsrzrWZjQWiLxgTVcuUoHhKASNdr",
+   "quintile": 1,
+   "realized_sol": -4.559669,
+   "runners": 1,
+   "swaps_per_day": 31.703
+  },
+  {
+   "address": "EewKcE8yBFBsaczWvtVa918Kpjoc9Me2sEm7rQW5ab8k",
+   "quintile": 1,
+   "realized_sol": 0.044439,
+   "runners": 1,
+   "swaps_per_day": 9.247
+  },
+  {
+   "address": "EfE4Se5GEwsbKVgED6mWjPqMcuKMm2VReSrxdcCYScM3",
+   "quintile": 4,
+   "realized_sol": -4.327607,
+   "runners": 5,
+   "swaps_per_day": 223.241
+  },
+  {
+   "address": "Ehv2UYhUU7q859qthuooJ9h1vfjqHBJHuhA6ZyEUrkNx",
+   "quintile": 1,
+   "realized_sol": 0.031385,
+   "runners": 1,
+   "swaps_per_day": 8.256
+  },
+  {
+   "address": "EnH1tmVy2QP1rc4btkDawe5tmpqszYnjoTfWRB1A5e3F",
+   "quintile": 0,
+   "realized_sol": -0.094932,
+   "runners": 1,
+   "swaps_per_day": 4.954
+  },
+  {
+   "address": "EqQqytheD1kHuNAWWYiHJzvjGxAfRMupdUbJRXSE5mtb",
+   "quintile": 1,
+   "realized_sol": -1.640426,
+   "runners": 1,
+   "swaps_per_day": 10.568
+  },
+  {
+   "address": "EsgVLvprENjvTtt5Lg1Bh4f6n2TJusEiogaJ4k9qyeFY",
+   "quintile": 2,
+   "realized_sol": -0.784826,
+   "runners": 5,
+   "swaps_per_day": 74.964
+  },
+  {
+   "address": "EssDR6gy5onsP1wbQuD8ep4z1UuPauBy5vEEMYHepeMk",
+   "quintile": 2,
+   "realized_sol": -12.286394,
+   "runners": 5,
+   "swaps_per_day": 84.871
+  },
+  {
+   "address": "EtyCXxP2PgyRNwCstvZQeFS9FMxnH7eppyNFAkNXB5r1",
+   "quintile": 0,
+   "realized_sol": -0.29902,
+   "runners": 1,
+   "swaps_per_day": 2.312
+  },
+  {
+   "address": "EwAFGEy1P1nHS8Bm6jkj79voBMuuGRPzjPDFcmmqg3Qv",
+   "quintile": 1,
+   "realized_sol": 0.105716,
+   "runners": 1,
+   "swaps_per_day": 6.275
+  },
+  {
+   "address": "EwsNKLQ1T71FBGJj7nQcZLubeMHhnu8DYkwrX7FbNArG",
+   "quintile": 2,
+   "realized_sol": -1.314091,
+   "runners": 5,
+   "swaps_per_day": 48.875
+  },
+  {
+   "address": "EyQKD2vAGYzj8zfPFwdTTfceDZfxZP7EW9DsvvBpdi6",
+   "quintile": 1,
+   "realized_sol": -0.03862,
+   "runners": 1,
+   "swaps_per_day": 6.275
+  },
+  {
+   "address": "F1hJCQitExozqUZY3QLW94XULetzVkzwh8PMXTFNjddJ",
+   "quintile": 2,
+   "realized_sol": -0.676699,
+   "runners": 5,
+   "swaps_per_day": 92.136
+  },
+  {
+   "address": "F1uLxgqZJg2xJTgLsE45WPCHejFzovgtQK8zjDaGGjHK",
+   "quintile": 1,
+   "realized_sol": -0.026527,
+   "runners": 1,
+   "swaps_per_day": 9.577
+  },
+  {
+   "address": "F32hotz8Q4B4VLuybt6no9bYkMqczpEwwasrKmaf61Yu",
+   "quintile": 4,
+   "realized_sol": -1.226429,
+   "runners": 11,
+   "swaps_per_day": 290.94
+  },
+  {
+   "address": "F3xVe1s31zz9tvaKqmSXUKX965tgVNqPdDvqn4iBB7gW",
+   "quintile": 3,
+   "realized_sol": -4.714442,
+   "runners": 7,
+   "swaps_per_day": 99.402
+  },
+  {
+   "address": "F9oqdWPud5LY3EQ4e2GSGt9AVUYZsjGY216CuKaZWRcU",
+   "quintile": 3,
+   "realized_sol": -1.178964,
+   "runners": 5,
+   "swaps_per_day": 99.402
+  },
+  {
+   "address": "FAU2GBUZwN6Fs5ZwhWLh1XAet4z1KqeFTYGJQJGXx8yz",
+   "quintile": 0,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 0.33
+  },
+  {
+   "address": "FAqXTzBxJqorXQP6sN1YQ7cVjTmc8mRpPqoxeFkiNBnt",
+   "quintile": 4,
+   "realized_sol": -0.347131,
+   "runners": 7,
+   "swaps_per_day": 267.162
+  },
+  {
+   "address": "FCybrVq7TojbkphYYvt62LxVedjXYGGE2EDV7BmCXFXZ",
+   "quintile": 3,
+   "realized_sol": -0.004292,
+   "runners": 5,
+   "swaps_per_day": 121.528
+  },
+  {
+   "address": "FG6A2C5wVHEGaHXWVCEpk9SCLd1BNoz3Q2XfQ9y5ye5F",
+   "quintile": 2,
+   "realized_sol": -0.094087,
+   "runners": 6,
+   "swaps_per_day": 89.825
+  },
+  {
+   "address": "FGLt7SxK7XLswSeewnGF6z2TXjXpvZ9kQH16bMqqjnaq",
+   "quintile": 1,
+   "realized_sol": -14.793478,
+   "runners": 2,
+   "swaps_per_day": 6.275
+  },
+  {
+   "address": "FGh5y8EHAhEq1dBSeHvgrLJwgpZe2gFe7kMMf4uRmxq8",
+   "quintile": 1,
+   "realized_sol": 0.0,
+   "runners": 2,
+   "swaps_per_day": 25.428
+  },
+  {
+   "address": "FHMrk7ZG8kRYg56Y8KuN9RTVT4dQ4gfFXe2qqw8nbiLf",
+   "quintile": 2,
+   "realized_sol": -17.785914,
+   "runners": 5,
+   "swaps_per_day": 97.42
+  },
+  {
+   "address": "FJ85hstDP9qMQQPEoZTk6mztHtrWYKGZwxcs5FiZeq7s",
+   "quintile": 2,
+   "realized_sol": -1.466285,
+   "runners": 5,
+   "swaps_per_day": 89.164
+  },
+  {
+   "address": "FJgorXZQZ95PG3pxzpdLKRYLqo85aabpxZEJg4VwkYVh",
+   "quintile": 4,
+   "realized_sol": -6.381987,
+   "runners": 7,
+   "swaps_per_day": 721.239
+  },
+  {
+   "address": "FLGz9UXXP4jEGNPCMW6xZCaA3bgCykjLFrivYd6GkTWK",
+   "quintile": 0,
+   "realized_sol": -3.949156,
+   "runners": 1,
+   "swaps_per_day": 1.321
+  },
+  {
+   "address": "FLVZcGQPfATtwMMpX8RAfkUZiAFGpmNTQs4d5tNNfcoH",
+   "quintile": 3,
+   "realized_sol": -3.585102,
+   "runners": 6,
+   "swaps_per_day": 125.821
+  },
+  {
+   "address": "FLfUMcoMA8MV1p1Lwz5GJBmgFh8RSWV9AWSc8tkdCGPu",
+   "quintile": 2,
+   "realized_sol": -0.544768,
+   "runners": 5,
+   "swaps_per_day": 45.573
+  },
+  {
+   "address": "FWefwi8LJph8gFKCWWq9ZZLWDoMJWnDE31z5KdSr5nNr",
+   "quintile": 2,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 54.489
+  },
+  {
+   "address": "FahvKKCCkwPtoN98Heo6stEnxawBHHpao5Vi5iHinAtY",
+   "quintile": 3,
+   "realized_sol": -0.758083,
+   "runners": 5,
+   "swaps_per_day": 148.607
+  },
+  {
+   "address": "FcBm8smZDfpjxwJSJowk3w6oyR2zqiKnSVUpWpVnY7py",
+   "quintile": 3,
+   "realized_sol": -50.596181,
+   "runners": 9,
+   "swaps_per_day": 177.998
+  },
+  {
+   "address": "FdWb7X6wKsz8N9zsFtdJHQ9asFDNHgSHVJo6UCJYaWbV",
+   "quintile": 3,
+   "realized_sol": -2.017499,
+   "runners": 5,
+   "swaps_per_day": 100.723
+  },
+  {
+   "address": "Ff9xsQHio6DiQ6dbCL45Pf7z5eMZXH9ZwTmw5cpAcvKU",
+   "quintile": 3,
+   "realized_sol": -22.595323,
+   "runners": 5,
+   "swaps_per_day": 140.681
+  },
+  {
+   "address": "FgJ5MvBm9UreyraNwjjDbS6W1fXVWaayKKzqEWqE1unN",
+   "quintile": 0,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 0.0
+  },
+  {
+   "address": "FgPiBzNkSYaHTXfx74iiUv3hjZD4pByGuLi5KVkeWPNX",
+   "quintile": 0,
+   "realized_sol": -0.764213,
+   "runners": 1,
+   "swaps_per_day": 2.972
+  },
+  {
+   "address": "FhZVfUaFZdKspEQo4VT175L837aoWLuJYCL7KZT1wtYD",
+   "quintile": 1,
+   "realized_sol": -0.11836,
+   "runners": 5,
+   "swaps_per_day": 32.033
+  },
+  {
+   "address": "Fhy7yu89aTJpF7hkozRiGgiVnnm7HmEUxNCosxaB8Ji2",
+   "quintile": 3,
+   "realized_sol": -5.998355,
+   "runners": 5,
+   "swaps_per_day": 98.081
+  },
+  {
+   "address": "FhyrNcFmkzocWSc1CtEqVuxC5M4UjaGkvr1P5cfm4gya",
+   "quintile": 2,
+   "realized_sol": -0.22117,
+   "runners": 5,
+   "swaps_per_day": 83.22
+  },
+  {
+   "address": "Fmiqu13dpukJRWy1qvddPTuYjdB9fGc8vKxt4ndwKEpo",
+   "quintile": 2,
+   "realized_sol": -0.788576,
+   "runners": 5,
+   "swaps_per_day": 86.522
+  },
+  {
+   "address": "Fo1DewWqG5kdHq85xPsGT139Lom9v13W3bS68maYCAHb",
+   "quintile": 3,
+   "realized_sol": -2.215988,
+   "runners": 6,
+   "swaps_per_day": 104.355
+  },
+  {
+   "address": "FryvRnoDxBSK5G7UPW14HvYLn9oR8YwsiEHPMj4LYCQc",
+   "quintile": 1,
+   "realized_sol": 0.0,
+   "runners": 2,
+   "swaps_per_day": 25.759
+  },
+  {
+   "address": "Ftv1oMrVVM8sryA3cWPDWdY38necRurnu9P7cRsE1ujd",
+   "quintile": 4,
+   "realized_sol": -8.840746,
+   "runners": 8,
+   "swaps_per_day": 269.804
+  },
+  {
+   "address": "Fu8TebQKK6P52nKgYDc2b7Z4M59uuvkeAoB49Z85B3Lo",
+   "quintile": 2,
+   "realized_sol": -1.835554,
+   "runners": 5,
+   "swaps_per_day": 95.769
+  },
+  {
+   "address": "Fzputu6Aq53LrX461T4LbbWwbN2DyzgffUYWkPEL6wEg",
+   "quintile": 1,
+   "realized_sol": 0.086732,
+   "runners": 1,
+   "swaps_per_day": 8.916
+  },
+  {
+   "address": "G2XMyndnxVn1icgb1q7DU69i55MosTAP1wEXyNJMMCnq",
+   "quintile": 3,
+   "realized_sol": -0.953065,
+   "runners": 8,
+   "swaps_per_day": 165.779
+  },
+  {
+   "address": "G2gHyzz2JCSbAJjQoniDcxkEkDG77xuB2ufTwXR4Vk7C",
+   "quintile": 2,
+   "realized_sol": -0.425298,
+   "runners": 5,
+   "swaps_per_day": 84.211
+  },
+  {
+   "address": "G3kYMm7XNABVC992zs5gYgNuoDvyg73nhph3Ev2iDQjk",
+   "quintile": 2,
+   "realized_sol": -29.751034,
+   "runners": 5,
+   "swaps_per_day": 93.457
+  },
+  {
+   "address": "G3zAa5kiCCTiuDAMiMusBCd2kSPdMb5cx5LZ13CdRrm7",
+   "quintile": 3,
+   "realized_sol": -1.501886,
+   "runners": 6,
+   "swaps_per_day": 113.602
+  },
+  {
+   "address": "G4KvxhysHGzqsD7P3ktC13j3swTugYihGR7gogN541y",
+   "quintile": 1,
+   "realized_sol": -0.517323,
+   "runners": 5,
+   "swaps_per_day": 11.228
+  },
+  {
+   "address": "G4jaAniNGoVa87sHHFYyzVF6YZPVA35Auc5rnumSqtPR",
+   "quintile": 3,
+   "realized_sol": -1.181852,
+   "runners": 6,
+   "swaps_per_day": 168.091
+  },
+  {
+   "address": "G8R7h3wMHF32sQGsrsqRd625La7R5zYdsbKDcxeLY5Jk",
+   "quintile": 3,
+   "realized_sol": -0.215437,
+   "runners": 5,
+   "swaps_per_day": 110.299
+  },
+  {
+   "address": "G9vVGJBXiCamVoL5GAJD8WmaF9cSoQmzB7SCnupzdESM",
+   "quintile": 3,
+   "realized_sol": -9.371331,
+   "runners": 6,
+   "swaps_per_day": 115.253
+  },
+  {
+   "address": "GAS3oscqqcH41hb92QHR2Xm5QehDGLDVf3J6b3Zw1qFt",
+   "quintile": 1,
+   "realized_sol": 0.024689,
+   "runners": 1,
+   "swaps_per_day": 6.275
+  },
+  {
+   "address": "GAYeu4sM42VJANeJBJ4ckKyGD2gBcmrjMEtwwCe1yGBh",
+   "quintile": 1,
+   "realized_sol": -3.046086,
+   "runners": 11,
+   "swaps_per_day": 36.326
+  },
+  {
+   "address": "GBQ4a3dDM28yJUeSNkSUXmyjS2jpGkuesZebM8oyeFEF",
+   "quintile": 1,
+   "realized_sol": -0.275114,
+   "runners": 5,
+   "swaps_per_day": 11.228
+  },
+  {
+   "address": "GBsBX6eC2YMaLFLBTsPa9grwUUxQeYmiT3xHsodBQrh2",
+   "quintile": 1,
+   "realized_sol": -0.063033,
+   "runners": 1,
+   "swaps_per_day": 6.275
+  },
+  {
+   "address": "GCCVgZaqpF8EuNPDaWEJtZsrYnHx5AvcLu87sZPWQT6B",
+   "quintile": 0,
+   "realized_sol": -0.053535,
+   "runners": 1,
+   "swaps_per_day": 1.321
+  },
+  {
+   "address": "GCncPnnE8zsat1UEtNNLRwSZxAJp9ixFzkKPzKPMVBL9",
+   "quintile": 2,
+   "realized_sol": 0.083239,
+   "runners": 3,
+   "swaps_per_day": 46.564
+  },
+  {
+   "address": "GJqUTmr6giLnKfrUgxxQVxYvaBKN96VZjGpVBq7C7rZ",
+   "quintile": 1,
+   "realized_sol": -1.861983,
+   "runners": 6,
+   "swaps_per_day": 43.261
+  },
+  {
+   "address": "GKRV3nvPsD1ViqdmjEdwqJaVZh5oUbrU5ANHtHf3j6Wh",
+   "quintile": 0,
+   "realized_sol": 0.013163,
+   "runners": 1,
+   "swaps_per_day": 0.66
+  },
+  {
+   "address": "GMtWvijspeoTekeYvyaCpzT6hLWsbsgNtBG7ghye8439",
+   "quintile": 1,
+   "realized_sol": -0.798498,
+   "runners": 5,
+   "swaps_per_day": 37.317
+  },
+  {
+   "address": "GTAxfPa4DFPMMgFBrRHZaBAvuL4S24MxhMypLsA6VefZ",
+   "quintile": 3,
+   "realized_sol": -10.456974,
+   "runners": 5,
+   "swaps_per_day": 154.882
+  },
+  {
+   "address": "GTg1Sc4scYjyySbUoFTbwXjjNksiM1qZj9K5gJAkpfPA",
+   "quintile": 4,
+   "realized_sol": -8.039966,
+   "runners": 5,
+   "swaps_per_day": 206.068
+  },
+  {
+   "address": "GThfqtSFeRYuZNAHQjVMxuej7QdruNVyngxRnucaJBmF",
+   "quintile": 2,
+   "realized_sol": -8.577939,
+   "runners": 5,
+   "swaps_per_day": 58.122
+  },
+  {
+   "address": "GZS9KYRhRscXH64XqnedFoM8EpQonCJXvWeQ7aC3e6E8",
+   "quintile": 0,
+   "realized_sol": -7.1e-05,
+   "runners": 1,
+   "swaps_per_day": 0.66
+  },
+  {
+   "address": "GawzuzDEd9BXAWaFaJZ7ohwZYjpHpYV7wupaacgViAmT",
+   "quintile": 0,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 0.33
+  },
+  {
+   "address": "GcJvTjvcEPLHwn8ZdZfqTGWJHLHzhmC2ZfNQehejrTqh",
+   "quintile": 1,
+   "realized_sol": -0.498305,
+   "runners": 5,
+   "swaps_per_day": 30.052
+  },
+  {
+   "address": "GgaDCmHoPy3aS4RDBHc6HbR3NqAasF6yWDJhRsNrdub7",
+   "quintile": 1,
+   "realized_sol": -0.001265,
+   "runners": 2,
+   "swaps_per_day": 28.4
+  },
+  {
+   "address": "GggzZRKZi5yyxqodK2jDxAjPTrgacyNVLAvVfzJAvpFX",
+   "quintile": 2,
+   "realized_sol": -3.019422,
+   "runners": 5,
+   "swaps_per_day": 65.057
+  },
+  {
+   "address": "GhXTZ28pdKQKe7Q7dnDm11gSXs5Uf39Pr5CidAyEX1RB",
+   "quintile": 4,
+   "realized_sol": -0.924976,
+   "runners": 5,
+   "swaps_per_day": 608.298
+  },
+  {
+   "address": "GhnGx1tLLdapbJ7CvAUtmfkQqYN94UyiFno1wAqWJTcR",
+   "quintile": 4,
+   "realized_sol": -1.579165,
+   "runners": 8,
+   "swaps_per_day": 201.775
+  },
+  {
+   "address": "Gik9YiUo97sLKNSDMqshYLxkM28CHFZAPoFG1Baegbyg",
+   "quintile": 1,
+   "realized_sol": 0.083591,
+   "runners": 1,
+   "swaps_per_day": 17.503
+  },
+  {
+   "address": "GjdWMtXSWtijAbJ3B86pe6NYDZCKgWAhhetfhNyDJrai",
+   "quintile": 0,
+   "realized_sol": -0.009834,
+   "runners": 1,
+   "swaps_per_day": 1.321
+  },
+  {
+   "address": "Gm7oZtQK6PQV3BzDzyw9paKWLdefVyFZHB1svjUz5q3a",
+   "quintile": 1,
+   "realized_sol": -0.241091,
+   "runners": 7,
+   "swaps_per_day": 40.949
+  },
+  {
+   "address": "GnmJxfR9q2VmDqxxqgjoJEqGJAiu4ix8LwXS9vf3vdwZ",
+   "quintile": 4,
+   "realized_sol": -0.19476,
+   "runners": 10,
+   "swaps_per_day": 298.535
+  },
+  {
+   "address": "GokuBgsGhngqVWbzdsXQQJkzAsuZkxYEu4vaYaSNEYyx",
+   "quintile": 3,
+   "realized_sol": -0.681116,
+   "runners": 5,
+   "swaps_per_day": 114.593
+  },
+  {
+   "address": "GqMWpfrZYcrVdsrSKhKHkhUzkCpYXuvtgZv3yH4FoNmc",
+   "quintile": 3,
+   "realized_sol": -2.301148,
+   "runners": 5,
+   "swaps_per_day": 179.98
+  },
+  {
+   "address": "GrqZn1JKZ5fJGsTqyWPvsggkAPEFnLn75ZXRS2XgG3Rf",
+   "quintile": 0,
+   "realized_sol": -0.929019,
+   "runners": 1,
+   "swaps_per_day": 0.66
+  },
+  {
+   "address": "Gv1ET7ayuzMYnXn1Zap5megSx2K689ZgVYipG3zCMzDy",
+   "quintile": 4,
+   "realized_sol": -0.500298,
+   "runners": 6,
+   "swaps_per_day": 256.925
+  },
+  {
+   "address": "GxE9j1hv1AT6GCq7eTkWW1H5ggA4h1v9i2uVfc5FDu3b",
+   "quintile": 3,
+   "realized_sol": -1.463755,
+   "runners": 5,
+   "swaps_per_day": 120.867
+  },
+  {
+   "address": "H18pMxj8wr3KuciZ94dPpqF4A6xb61swXqLrK73k4iKx",
+   "quintile": 0,
+   "realized_sol": 0.005613,
+   "runners": 1,
+   "swaps_per_day": 5.284
+  },
+  {
+   "address": "H3JGM8i9CQbATYXLSSqX8NPoZsEUBK7j9zaiAvtqWczY",
+   "quintile": 4,
+   "realized_sol": -0.80352,
+   "runners": 7,
+   "swaps_per_day": 339.484
+  },
+  {
+   "address": "H3KUwvJ3yQaf7BZpcPb1DQHWdhmH9RejXvHg7wyc2oWH",
+   "quintile": 2,
+   "realized_sol": -3.485625,
+   "runners": 5,
+   "swaps_per_day": 55.15
+  },
+  {
+   "address": "H4MkiPwx26xcoJXh1LdzLPuRXLbw8yeyLkXK5Deymxna",
+   "quintile": 3,
+   "realized_sol": -30.541551,
+   "runners": 5,
+   "swaps_per_day": 149.928
+  },
+  {
+   "address": "H4ZJJ8QUdHWcnmjFvZMFf275vUfkgNKvh6Y8c85aNfRU",
+   "quintile": 1,
+   "realized_sol": -0.085944,
+   "runners": 1,
+   "swaps_per_day": 23.447
+  },
+  {
+   "address": "H4tzWZtGG1AUZuWNUga1XupcwAJz1X23HrcP1U7LRB4r",
+   "quintile": 3,
+   "realized_sol": -2.815404,
+   "runners": 2,
+   "swaps_per_day": 103.034
+  },
+  {
+   "address": "H7QpJ9FpY8Sn9YUHBDNbv6B6gQaVFfBtSPZNDHaQ7hnd",
+   "quintile": 0,
+   "realized_sol": -2.13134,
+   "runners": 1,
+   "swaps_per_day": 1.651
+  },
+  {
+   "address": "HAyAzc4NFbXXVEBqjMQpfgWEMbbCigScXXugDbWeTYyB",
+   "quintile": 4,
+   "realized_sol": -1.568463,
+   "runners": 8,
+   "swaps_per_day": 251.971
+  },
+  {
+   "address": "HGXn4JmgcAZ9euW6Rco2md15iTR2T1UTvQ7oUbcCZXpP",
+   "quintile": 3,
+   "realized_sol": -13.324487,
+   "runners": 7,
+   "swaps_per_day": 164.789
+  },
+  {
+   "address": "HGerTjZvPm5yMTmKoC4cVTrKgf9eMVhGUg8pbo5RgrGN",
+   "quintile": 2,
+   "realized_sol": -1.610432,
+   "runners": 6,
+   "swaps_per_day": 67.699
+  },
+  {
+   "address": "HGvNQJqfRiHTXw93fcrhCro8vycymxNbFJiSqKFPFk8p",
+   "quintile": 4,
+   "realized_sol": -60.116239,
+   "runners": 6,
+   "swaps_per_day": 201.775
+  },
+  {
+   "address": "HJ7y6iY25T1whedtJGMjfDc591fjaLtyESdV7fQHoR8B",
+   "quintile": 0,
+   "realized_sol": -0.361081,
+   "runners": 1,
+   "swaps_per_day": 1.321
+  },
+  {
+   "address": "HJCoUsdiKoAsizThvvrYcK6d9RdEoYUs7CbKRTARnsxS",
+   "quintile": 1,
+   "realized_sol": -0.135441,
+   "runners": 1,
+   "swaps_per_day": 25.428
+  },
+  {
+   "address": "HJy3Ug1VY6x9Vwgj7HVnUv7L1ibjxmeEF4omxo9LkT7j",
+   "quintile": 4,
+   "realized_sol": -58.290193,
+   "runners": 5,
+   "swaps_per_day": 390.671
+  },
+  {
+   "address": "HLCUM5qWCzuuEuX7LajvRMW9hNXJds2czgr58zrgWkEP",
+   "quintile": 4,
+   "realized_sol": -2.127218,
+   "runners": 12,
+   "swaps_per_day": 355.666
+  },
+  {
+   "address": "HLhCJaCDXi1XVyG8XB5NM6nH7pSMfoiT48UkzqVPJAmF",
+   "quintile": 1,
+   "realized_sol": -0.160082,
+   "runners": 2,
+   "swaps_per_day": 20.475
+  },
+  {
+   "address": "HPHvppx6zB9iwDACZFyTaYLStfsxoa543oUbGAxBjLhr",
+   "quintile": 3,
+   "realized_sol": -11.224741,
+   "runners": 9,
+   "swaps_per_day": 98.411
+  },
+  {
+   "address": "HPxCstapbqNG1wmsguZvxz2NLw7ayWvFkbozuuaBrpvE",
+   "quintile": 2,
+   "realized_sol": 0.986874,
+   "runners": 1,
+   "swaps_per_day": 91.806
+  },
+  {
+   "address": "HPyqHtyDgTHK3kjgW9Zw8NbS9YgFYMxooew9UEZfWHeY",
+   "quintile": 1,
+   "realized_sol": -0.183012,
+   "runners": 1,
+   "swaps_per_day": 22.786
+  },
+  {
+   "address": "HQ2dkC6BGVzGinZqtS6jNFhzRgm4oDkSngmKu9FbA6Xf",
+   "quintile": 3,
+   "realized_sol": -0.064282,
+   "runners": 10,
+   "swaps_per_day": 154.882
+  },
+  {
+   "address": "HTq48xDBjw3qa45tiJs21hW5HdLVUKRhK42bZoDa1KRz",
+   "quintile": 2,
+   "realized_sol": -2.447266,
+   "runners": 5,
+   "swaps_per_day": 72.322
+  },
+  {
+   "address": "HWA2cu3z4pauHCQcZn5LHMVwqcQWu5MAohnrF8nVUq76",
+   "quintile": 2,
+   "realized_sol": 0.0,
+   "runners": 1,
+   "swaps_per_day": 55.15
+  },
+  {
+   "address": "HWsPbBbP3r9aTHnZiS1LhF4PrEmcs3kDFEC7nNjsrzgb",
+   "quintile": 1,
+   "realized_sol": -0.414704,
+   "runners": 2,
+   "swaps_per_day": 31.042
+  },
+  {
+   "address": "HbG2fGkHkcy3pvAhAKpcfz7tUgHeVqqiaag8hUst6cvo",
+   "quintile": 1,
+   "realized_sol": 0.004152,
+   "runners": 1,
+   "swaps_per_day": 11.228
+  },
+  {
+   "address": "HbPhB7TRtxBrpi58rHENHpoFkNGVcPTNSBSEFTEKNeUU",
+   "quintile": 1,
+   "realized_sol": -1.151711,
+   "runners": 5,
+   "swaps_per_day": 12.219
+  },
+  {
+   "address": "Hcd42TdSWWtQZsYiUUQXPAW9LzDd2BAwjb4DbbLszA7y",
+   "quintile": 0,
+   "realized_sol": 0.006034,
+   "runners": 1,
+   "swaps_per_day": 4.954
+  },
+  {
+   "address": "Hd9FfsQmFJ1kzk1CQ433i4Zo1yZQYknNkZiXFXZTZN9P",
+   "quintile": 4,
+   "realized_sol": -1.910021,
+   "runners": 8,
+   "swaps_per_day": 274.428
+  },
+  {
+   "address": "Hdy1gdpURQzbx8gsiLG1kfYNZDbBPMenZdTbtgNbQdQW",
+   "quintile": 2,
+   "realized_sol": -0.419921,
+   "runners": 6,
+   "swaps_per_day": 81.569
+  },
+  {
+   "address": "Hf3jCTsCZo8DWPNFxzMC7A9337PL7f2ZdULMV9TidWKm",
+   "quintile": 4,
+   "realized_sol": -3.143671,
+   "runners": 6,
+   "swaps_per_day": 211.682
+  },
+  {
+   "address": "HiqrxeiBQbs3Fxop9MtMNcxDEsNk6C14TTWR8jDM7oDQ",
+   "quintile": 4,
+   "realized_sol": -0.05312,
+   "runners": 16,
+   "swaps_per_day": 345.099
+  },
+  {
+   "address": "Hj39mVkkeoHk52au2VQVZxwzfr8ScFw7WW2hrnfLyxer",
+   "quintile": 4,
+   "realized_sol": -0.307906,
+   "runners": 11,
+   "swaps_per_day": 317.359
+  },
+  {
+   "address": "Hj91pbm3sFWmus5ugDVK4bHPHDppekKGwwou6zxVyw4Y",
+   "quintile": 1,
+   "realized_sol": -0.849969,
+   "runners": 2,
+   "swaps_per_day": 37.317
+  },
+  {
+   "address": "HjLRFgA5RAeFpUsPoLz3sFVuhq7pmXM33jZpZ25Q4v1X",
+   "quintile": 3,
+   "realized_sol": -16.844377,
+   "runners": 5,
+   "swaps_per_day": 179.98
+  },
+  {
+   "address": "Hmtk5R2DaP6UqhKWZctbmqL8LmDVtjmZ8ZViU65QcShw",
+   "quintile": 1,
+   "realized_sol": -6.437945,
+   "runners": 5,
+   "swaps_per_day": 32.363
+  },
+  {
+   "address": "HoqppvjihL6v3tnQv8ZNgi8yxkRVa1knJjauhjmSDMwb",
+   "quintile": 3,
+   "realized_sol": -2.774502,
+   "runners": 7,
+   "swaps_per_day": 142.333
+  },
+  {
+   "address": "HoxpPPUw9FweJrnmsfduUEHxWzE88MqCGHhbjTUcX5Yr",
+   "quintile": 1,
+   "realized_sol": -0.202679,
+   "runners": 1,
+   "swaps_per_day": 24.768
+  },
+  {
+   "address": "HphmM2CUgsjjfMnsuUtPUqaCDejPF2riPLn4AyMfK3Rz",
+   "quintile": 0,
+   "realized_sol": -0.074318,
+   "runners": 1,
+   "swaps_per_day": 4.954
+  },
+  {
+   "address": "HqfMzKYZnJk322Sd3t1YP6PSHzCnfMmJeomHGV49Gg89",
+   "quintile": 2,
+   "realized_sol": -2.390746,
+   "runners": 1,
+   "swaps_per_day": 45.903
+  },
+  {
+   "address": "HrvUm2pXQqhaiTJkd5qJyih8ucSTgJKz97EkP8XGqJtP",
+   "quintile": 4,
+   "realized_sol": -2.444066,
+   "runners": 5,
+   "swaps_per_day": 256.595
+  },
+  {
+   "address": "HsX4xH8urzouKuk6WRE1m3BFDr7XLrc3PcDFYDvkSoJo",
+   "quintile": 4,
+   "realized_sol": -19.416982,
+   "runners": 8,
+   "swaps_per_day": 361.941
+  },
+  {
+   "address": "HuLaz5KRGaBadRxcQ7kuEzz7rF3SRVCJmntmZ1GBgzX5",
+   "quintile": 3,
+   "realized_sol": -6.445684,
+   "runners": 5,
+   "swaps_per_day": 154.551
+  },
+  {
+   "address": "HwCQ2RT4zqbVKrSybC3qFUQgdwQx8SHaGuhwQAvKN8Ax",
+   "quintile": 2,
+   "realized_sol": -5.18349,
+   "runners": 5,
+   "swaps_per_day": 52.838
+  },
+  {
+   "address": "Hzwsx5miktEcTEcgC462dwyPMLfg5t3SGhViSbVyxkH3",
+   "quintile": 1,
+   "realized_sol": -6.618441,
+   "runners": 2,
+   "swaps_per_day": 25.759
+  },
+  {
+   "address": "J1FgdsxmGBPfxAHqnCQwFNDsdKjxrNkZmvqVGWYh9aEc",
+   "quintile": 1,
+   "realized_sol": -0.633705,
+   "runners": 5,
+   "swaps_per_day": 36.987
+  },
+  {
+   "address": "J2NASYzwyNXiwmfk3gqQJrwd9UyxYBRGMi7y7W2iFPf4",
+   "quintile": 4,
+   "realized_sol": -4.626529,
+   "runners": 5,
+   "swaps_per_day": 227.204
+  },
+  {
+   "address": "J518iTVZuRtbKq1oHx6T5rhD9SvPUHez7k43vWrDcjBD",
+   "quintile": 4,
+   "realized_sol": -23.902931,
+   "runners": 5,
+   "swaps_per_day": 211.022
+  },
+  {
+   "address": "J7Q59w51bZKWzYihe8nSwLLexizPAMSa1bTwXJbttQG3",
+   "quintile": 2,
+   "realized_sol": -0.300951,
+   "runners": 9,
+   "swaps_per_day": 45.573
+  },
+  {
+   "address": "J7T7QDZrHJaZ7UGwHwoVodXJYDmDfyQhTdUkkZgDJA4P",
+   "quintile": 4,
+   "realized_sol": -4.419167,
+   "runners": 5,
+   "swaps_per_day": 354.345
+  },
+  {
+   "address": "J8SWrHk7GKdvB5cCr6umYrqy9P6H2XpATCYpnXsMwCQM",
+   "quintile": 2,
+   "realized_sol": -1.038651,
+   "runners": 5,
+   "swaps_per_day": 92.467
+  },
+  {
+   "address": "JAc3Bm76id4DEL1BTqNsJoP1HKS6pZicnxZ7xfXDrAUb",
+   "quintile": 3,
+   "realized_sol": 10.085913,
+   "runners": 4,
+   "swaps_per_day": 97.75
+  },
+  {
+   "address": "JCjCQLtftKYzBkvAQYCmbBmJGSsgSTUvsqm51q8NVuFm",
+   "quintile": 3,
+   "realized_sol": -0.264999,
+   "runners": 6,
+   "swaps_per_day": 119.216
+  },
+  {
+   "address": "JCozM8oKwzbN9cceZvfvFcjtWDoT2Gf9inL9oMDx2rHT",
+   "quintile": 2,
+   "realized_sol": -0.239741,
+   "runners": 5,
+   "swaps_per_day": 86.192
+  },
+  {
+   "address": "JDzTfiApjPmQoPuMXBptCxaTh9TS6SevcFJyRr42NA5c",
+   "quintile": 4,
+   "realized_sol": -67.47252,
+   "runners": 6,
+   "swaps_per_day": 207.059
+  },
+  {
+   "address": "KFznNaV1rKdBgP9hzriZmeb4CzPnfa1L7yeRx6k7bjo",
+   "quintile": 2,
+   "realized_sol": -0.186223,
+   "runners": 6,
+   "swaps_per_day": 76.615
+  },
+  {
+   "address": "KRijmXkrw9Z3fxDjryoLMBi2jeVQVzwkKWynyGcVX3Y",
+   "quintile": 4,
+   "realized_sol": -3.713679,
+   "runners": 8,
+   "swaps_per_day": 214.655
+  },
+  {
+   "address": "LXZNPvDehArZVeeMqKa28NpiQC4cqwody29Y2mxVWuo",
+   "quintile": 0,
+   "realized_sol": -0.032904,
+   "runners": 1,
+   "swaps_per_day": 1.321
+  },
+  {
+   "address": "M3rrormwkUUHAKdviFPqniRrva4h3d5xw8j1uo31ZpH",
+   "quintile": 4,
+   "realized_sol": -7.637504,
+   "runners": 16,
+   "swaps_per_day": 709.021
+  },
+  {
+   "address": "Pr3WjUCQrMPr6pWQKrpdR67jakiHx1m8iwhmEMhrc4a",
+   "quintile": 4,
+   "realized_sol": -12.195234,
+   "runners": 6,
+   "swaps_per_day": 196.161
+  },
+  {
+   "address": "RYZx65SnhbihtCE1i4NVezVBayyTzxPBmk2AQu86TRu",
+   "quintile": 4,
+   "realized_sol": -11.082728,
+   "runners": 23,
+   "swaps_per_day": 390.341
+  },
+  {
+   "address": "Ri9DVLtxqSMxghpD9tg9Dj98mGkemGfSihAZ4y8vVWp",
+   "quintile": 2,
+   "realized_sol": -1.379382,
+   "runners": 5,
+   "swaps_per_day": 46.564
+  },
+  {
+   "address": "SHARK23m2M3HorJ3rhwgidPz51VjKp84MGMg7sqgpVG",
+   "quintile": 4,
+   "realized_sol": -12.756175,
+   "runners": 5,
+   "swaps_per_day": 370.527
+  },
+  {
+   "address": "SJKcwYrBTFkwg1m5YN9jJdS1AjayPfxKfnsu6haVAHU",
+   "quintile": 4,
+   "realized_sol": -0.375217,
+   "runners": 34,
+   "swaps_per_day": 410.155
+  },
+  {
+   "address": "V1AW37rYZjsQizXwVFA3pUAYMmry5pA9Pof5KeikyZ3",
+   "quintile": 3,
+   "realized_sol": -0.594027,
+   "runners": 5,
+   "swaps_per_day": 134.737
+  },
+  {
+   "address": "VoYPPVGhbqvKw4HsPxgVq4VVHniFrfjAPSk4SY8vAPz",
+   "quintile": 1,
+   "realized_sol": -0.052092,
+   "runners": 1,
+   "swaps_per_day": 7.926
+  },
+  {
+   "address": "VpJwKFJ94oX2guyphcXd7M5zxQ1jmWD8ba22mCwegXK",
+   "quintile": 3,
+   "realized_sol": -0.193758,
+   "runners": 6,
+   "swaps_per_day": 108.648
+  },
+  {
+   "address": "X3kPBCi6SKQLTc2h3NogfhyupvPVZCyQVNPsJt9ZsvW",
+   "quintile": 4,
+   "realized_sol": -1.409974,
+   "runners": 5,
+   "swaps_per_day": 256.925
+  },
+  {
+   "address": "eaAnsEHuFNQZFihyw3bzDsQasbdDRWA95rxLdrMvKNb",
+   "quintile": 4,
+   "realized_sol": -1.091954,
+   "runners": 6,
+   "swaps_per_day": 189.557
+  },
+  {
+   "address": "mMQbsbgrB38iWUGjdm3Serww1UJm6nfW3jsuGqWM8Z1",
+   "quintile": 3,
+   "realized_sol": -2.505063,
+   "runners": 11,
+   "swaps_per_day": 161.156
+  },
+  {
+   "address": "mWuj79DvKpFZVWrftqXb2PdbcaEN3oS8bKm4MLfMhWQ",
+   "quintile": 4,
+   "realized_sol": -5.031663,
+   "runners": 7,
+   "swaps_per_day": 263.86
+  },
+  {
+   "address": "n6vsmD639EUKyJuedL7jPJaVq1mnqvnLeAkEFCq3NGS",
+   "quintile": 0,
+   "realized_sol": -0.0061,
+   "runners": 1,
+   "swaps_per_day": 0.991
+  },
+  {
+   "address": "nXKgc3URwnUiBL9rhewhBui25EN7MQUtTnK5a4kSdSc",
+   "quintile": 2,
+   "realized_sol": -1.19077,
+   "runners": 6,
+   "swaps_per_day": 69.68
+  },
+  {
+   "address": "nya666pQkP3PzWxi7JngU3rRMHuc7zbLK8c8wxQ4qpT",
+   "quintile": 4,
+   "realized_sol": -17.633004,
+   "runners": 12,
+   "swaps_per_day": 696.802
+  },
+  {
+   "address": "pau23UpU2BFwF4JZrLxAnf4ZqgnD3xLnz6ESu7vPsao",
+   "quintile": 2,
+   "realized_sol": -0.016161,
+   "runners": 10,
+   "swaps_per_day": 52.838
+  },
+  {
+   "address": "rDBDasc3rjbGSp3XJ5g54u5y2eu6t8XGqMz8cY9NpjE",
+   "quintile": 3,
+   "realized_sol": -6.678328,
+   "runners": 9,
+   "swaps_per_day": 120.207
+  },
+  {
+   "address": "rGHznFVRMYts32jxu2vrLGuqKUXNgbTZR5A28gRGFrK",
+   "quintile": 0,
+   "realized_sol": 0.003149,
+   "runners": 1,
+   "swaps_per_day": 0.66
+  },
+  {
+   "address": "retAumPGyn3U2jjpgRtMLkJR6YnYugSWQiMo9sdBard",
+   "quintile": 2,
+   "realized_sol": -7.859254,
+   "runners": 5,
+   "swaps_per_day": 87.513
+  },
+  {
+   "address": "sNZK8fownHRj5w49yxy74x216D5vK7eMEmLUKTYurUX",
+   "quintile": 3,
+   "realized_sol": -4.142628,
+   "runners": 5,
+   "swaps_per_day": 106.667
+  },
+  {
+   "address": "tTFPsEv5zs9o42uxdgPU1c7kkrwQogBnttD7q4SZate",
+   "quintile": 4,
+   "realized_sol": -1.288705,
+   "runners": 8,
+   "swaps_per_day": 395.955
+  },
+  {
+   "address": "uvUkdqzxVNf9ApqfRoqciW7j9kNF17c62izovKP8bmP",
+   "quintile": 1,
+   "realized_sol": 0.074683,
+   "runners": 1,
+   "swaps_per_day": 13.21
+  },
+  {
+   "address": "vUh2d7FF1SwGdmcSByeneQf9xHNPmAjwxkNN2Zoumu3",
+   "quintile": 4,
+   "realized_sol": -6.104928,
+   "runners": 11,
+   "swaps_per_day": 282.684
+  },
+  {
+   "address": "wH3Wk5X7WLCScgSzDoZvSTG3n9SKvBivXGDn3k5h2gx",
+   "quintile": 1,
+   "realized_sol": -6.794595,
+   "runners": 3,
+   "swaps_per_day": 32.033
+  },
+  {
+   "address": "xDykhDkuwqKvFsZx4pDQ3mb6TLZK9xVU6wvH7zrWwvp",
+   "quintile": 0,
+   "realized_sol": -0.167621,
+   "runners": 1,
+   "swaps_per_day": 2.642
+  },
+  {
+   "address": "xc7nCxE1qnLT22jrvSqpuJVLRrbKk7rbLec7i8y2m8Y",
+   "quintile": 4,
+   "realized_sol": -7.138789,
+   "runners": 5,
+   "swaps_per_day": 197.812
+  },
+  {
+   "address": "xdpnurjTCeUq7cuKzxKLQqrvNhWBkYdKCetPFH4THD4",
+   "quintile": 4,
+   "realized_sol": -2.805894,
+   "runners": 1,
+   "swaps_per_day": 238.762
+  },
+  {
+   "address": "zAenGN8eHd4ZjTsGk5mNwfXX3ut1hp5nhgKayCWL2pP",
+   "quintile": 0,
+   "realized_sol": -0.065481,
+   "runners": 1,
+   "swaps_per_day": 4.954
+  }
+ ],
+ "quintile_edges_swaps_per_day": [
+  6.275,
+  44.252,
+  97.75,
+  186.915
+ ],
+ "section": "19",
+ "seed": 19,
+ "study": "C1"
+}
