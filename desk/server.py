@@ -38,6 +38,7 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
 def make_handler(desk, scheduler=None):
     class Handler(BaseHTTPRequestHandler):
         server_version = "TradingDesk/1"
+        timeout = 10
 
         def log_message(self, *a):
             pass
@@ -49,6 +50,7 @@ def make_handler(desk, scheduler=None):
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Content-Security-Policy", CSP)
             for k, v in (extra or {}).items():
                 self.send_header(k, v)
@@ -126,19 +128,36 @@ def make_handler(desk, scheduler=None):
         def do_POST(self):
             if not self._local():
                 return
-            if self.headers.get("X-Desk") != "1" or "application/json" not in (self.headers.get("Content-Type") or ""):
-                return self._send(403, {"error": "missing desk header"})
-            limit = 17 * 1024 * 1024 if urlparse(self.path).path == "/api/screenshot" else 100000
+            allowed = self.headers.get("X-Desk") == "1" and self.headers.get_content_type() == "application/json"
+            path = urlparse(self.path).path
+            limit = 17 * 1024 * 1024 if path == "/api/screenshot" else 100000
             try:
                 n = int(self.headers.get("Content-Length") or 0)
-                if n > limit:
-                    return self._send(413, {"error": "That is too large. A screenshot must be under 12 MB."})
-                body = json.loads(self.rfile.read(n) or b"{}")
-                if not isinstance(body, dict):
+                if n < 0 or len(self.headers.get_all("Content-Length", [])) > 1:
                     raise ValueError
             except ValueError:
+                return self._send(400, {"error": "bad content length"})
+            if not allowed:
+                # Drain small rejected bodies so closing the socket does not discard the 403 on Windows.
+                if 0 < n <= 4096:
+                    try:
+                        self.rfile.read(n)
+                    except TimeoutError:
+                        pass
+                return self._send(403, {"error": "missing desk header"})
+            if n > limit:
+                return self._send(413, {"error": "That is too large. A screenshot must be under 12 MB."})
+            try:
+                data = self.rfile.read(n)
+                if len(data) != n:
+                    raise ValueError
+                body = json.loads(data or b"{}")
+                if not isinstance(body, dict):
+                    raise ValueError
+            except TimeoutError:
+                return self._send(408, {"error": "request body timed out"})
+            except ValueError:
                 return self._send(400, {"error": "bad JSON"})
-            path = urlparse(self.path).path
             try:
                 if path == "/api/paper/reset":            # the dashboard: start the practice account over
                     desk.paper.reset()

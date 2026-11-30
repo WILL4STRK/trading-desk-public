@@ -34,6 +34,9 @@ from . import memoonpilot as MP
 from . import memereentry as MR
 from . import memerug as RG
 from . import memequick as QK
+from . import memer4 as R4
+from . import memeyellow as YL
+from . import memeattention as AT
 from . import notify
 from . import settings as S
 from .paths import ROOT, data_dir
@@ -57,6 +60,8 @@ SCREEN_TTL = 6 * 3600      # a safety report is read again after this
 SCREENS_PER_RUN = 12
 GT_PER_RUN = 8             # GeckoTerminal calls a run may spend (30 a minute allowed; the run is about once a minute)
 MIG_RESERVE = 2            # GeckoTerminal calls a run keeps back for rule P7's one-time decisions (docs/MEME.md s.9)
+BOOK_GT_PER_RUN = 6        # a separate budget for replaying the practice books' positions: a refill changes which
+                           # positions are open, and must never change what the shadows, P7 or the screens can fetch
 GAP = 180                  # seconds without a look before an open item is replayed from candles
 LIQ_PULL = 0.5             # paper: sell if the pool's liquidity falls under half of what it was at the buy
 UA = "trading-desk/1 (paper research; read-only)"
@@ -117,6 +122,16 @@ def _log_429(host, url):
 
 
 _real_get = get           # the tests patch get; this keeps the real one reachable for its own test
+
+
+def _r4_pair(pool, fetch):
+    """One DexScreener pair by pool address, for an R4 position the pass's snapshot did not cover. None if not found."""
+    try:
+        d = fetch("%s/latest/dex/pairs/solana/%s" % (DS, urllib.parse.quote(pool))) or {}
+    except MemeError:
+        return None
+    pairs = (d.get("pairs") or ([d["pair"]] if d.get("pair") else [])) if isinstance(d, dict) else []
+    return next((x for x in pairs if isinstance(x, dict) and x.get("pairAddress") == pool), None)
 
 
 # ---- files -------------------------------------------------------------------------------------------------------
@@ -190,13 +205,17 @@ LEARN = ("hype", "breakout", "calm_aged", "dip_aged", "aged_liquid", "news")
 BOOKS = tuple((r, (r,), "screen") for r in R.POLICIES) + (("careful", LEARN, "evidence"),
                                                            ("migration", ("migration",), "strict"),
                                                            ("moonshot", ("moonshot",), "screen"),
-                                                           ("quick", ("quick",), "screen"))
+                                                           ("quick", ("quick",), "screen"),
+                                                           ("yellow", ("yellow",), "own"),    # P10's decision is its own gate (s.21.1)
+                                                           ("attention", ("attention",), "screen"))   # P11 (s.22.C)
 DELAYED = {"migration": ("migration", "migrations.jsonl"), "migration_base": (None, "migrations.jsonl"),
            "moonshot": ("moonshot", "moonshots.jsonl"), "moonshot_base": (None, "moonshots.jsonl")}  # policy: (book, log)
 PRACTICE_DRAWDOWN_PCT = 15
 
 
 def _book_ok(how, sc, veto):
+    if how == "own":
+        return True                       # the rule's decision already holds its screen test (P10, docs/MEME.md s.21.1)
     if how == "screen":
         return sc.get("verdict") == "pass"
     return sc.get("verdict") == "pass" and sc.get("strict") == "pass" and veto == []
@@ -547,6 +566,28 @@ def _quick_error(s, now, err):
     book["error"] = f"{_iso(now)}: {type(err).__name__}: {err}"
 
 
+def _yellow_error(s, now, err):
+    """Rule P10's guard, like P9's: a failure is kept on its own record and never stops the core scan."""
+    book = s.get(YL.STATE_KEY)
+    if not isinstance(book, dict):
+        book = s[YL.STATE_KEY] = {}
+    book["error"] = f"{_iso(now)}: {type(err).__name__}: {err}"
+
+
+def _cant_sell(sc):
+    """The Terminal's can't-sell block (desk/memeterminal.py), imported here because that module imports this one."""
+    from .memeterminal import cant_sell
+    return cant_sell(sc)
+
+
+def _attention_error(s, now, err):
+    """Rule P11's guard, like P9's: a failure is kept on its own record and never stops the core scan."""
+    book = s.get(AT.STATE_KEY)
+    if not isinstance(book, dict):
+        book = s[AT.STATE_KEY] = {}
+    book["error"] = f"{_iso(now)}: {type(err).__name__}: {err}"
+
+
 def _exit_rule(entry_px, entry_ts, px, liq, now, entry_liq=None):
     """The forward exit from one price sample: (price to use, why) or None. The stop fills at the sampled price
     (a gap is real); the target fills at the target (as a limit would); a dead pool is a total loss."""
@@ -690,17 +731,21 @@ def _run(now, fetch, demo=False):
         tracked.get(sh["key"], {}).get("cool", {})[sh["policy"]] = ts + R.COOLDOWN_MIN * 60
         out["shadows_closed"] += 1
 
-    # 3. exits: from this run's sample, or from candles when the desk was away
-    items = [(("pos", bn, ba), p) for bn, ba in accts for p in list(ba["positions"])] + [(("sh", None, None), sh)
-                                                                                         for sh in list(shadows)]
+    # 3. exits: from this run's sample, or from candles when the desk was away. Shadows first, from the shared budget
+    # (GT_PER_RUN, which P7 and the breakout check also use); the books' positions after, from their own
+    # (BOOK_GT_PER_RUN). So the books, and a refill of them, never change a shadow's replay.
+    book_budget = [BOOK_GT_PER_RUN]
+    items = [(("sh", None, None), sh) for sh in list(shadows)] + [(("pos", bn, ba), p) for bn, ba in accts
+                                                                   for p in list(ba["positions"])]
     for (kind, bn, ba), it in items:
+        budget = book_budget if kind == "pos" else gt_budget
         t = tracked.get(it["key"]) or {}
         entry_px, entry_ts = it["px"], it["ts"]
         hit = None
         moon = it.get("policy") in MN.POLICIES
         quick = it.get("policy") in QK.POLICIES
-        if now - it.get("checked", entry_ts) > GAP and t.get("pool") and gt_budget[0] > MIG_RESERVE:
-            gt_budget[0] -= 1
+        if now - it.get("checked", entry_ts) > GAP and t.get("pool") and budget[0] > (MIG_RESERVE if kind == "sh" else 0):
+            budget[0] -= 1
             try:
                 hold = MN.HOLD_MIN if moon else QK.HOLD_MIN if quick else R.HOLD_MIN
                 bars = gt_bars(t["chain"], t["pool"], min(now, entry_ts + hold * 60 + 300), limit=300 if moon else 60,
@@ -927,6 +972,23 @@ def _run(now, fetch, demo=False):
         except Exception as err:
             dec[QK.POLICY] = False
             _quick_error(s, now, err)
+        yl = None
+        try:                                                                     # P10 (docs/MEME.md s.21, 21.1)
+            dec.update(YL.decide(dec.get("all"), t["chain"], screens.get(k), _cant_sell(screens.get(k))))
+            yl = YL.counts(t["chain"], screens.get(k))                           # the screen as stored now
+        except Exception as err:
+            dec.update(dict.fromkeys(YL.POLICIES, False))
+            _yellow_error(s, now, err)
+        att = None
+        try:                                                                     # P11 (docs/MEME.md s.22)
+            def can_open(line, k=k, t=t):
+                return (k, line) not in open_sh and now >= t["cool"].get(line, 0) and bool(t.get("px"))                     and not _dead(t.get("liq"))
+            got, att = AT.decide(st.get("meme_attention"), dec.get("all"), t["chain"], k, t["addr"], p, now,
+                                 can_open, AT.book(s, now), _append)
+            dec.update(got)
+        except Exception as err:
+            dec.update(dict.fromkeys(AT.POLICIES, False))
+            _attention_error(s, now, err)
         for name, yes in dec.items():
             if not yes or (k, name) in open_sh or now < t["cool"].get(name, 0) or not t.get("px") or _dead(t.get("liq")):
                 continue
@@ -935,7 +997,9 @@ def _run(now, fetch, demo=False):
                             "strict": sc.get("strict", "unknown"), "news": p["_news"],
                             "veto": R.vetoes(f, now - (t.get("last_promo") or -1e12) < 86400),
                             "f": {x: (round(y, 3) if isinstance(y, float) else y) for x, y in f.items()},
-                            **({"dex": p.get("dexId")} if name in QK.POLICIES else {}), **RG.shadow_field(k)})
+                            **({"dex": p.get("dexId")} if name in QK.POLICIES else {}),
+                            **({"yl": yl} if name in YL.POLICIES else {}),
+                            **({"att": att, "dex": p.get("dexId")} if name in AT.POLICIES else {})}, **RG.shadow_field(k)})
             out["shadows_opened"] += 1
         veto = R.vetoes(f, now - (t.get("last_promo") or -1e12) < 86400)
         plan = [("main", acct, LEARN if pol in ("learn", "careful") else (pol,), "evidence" if pol == "careful" else "screen")] + [(n, books[n], rules, how)
@@ -979,6 +1043,23 @@ def _run(now, fetch, demo=False):
         study["error"] = f"{_iso(now)}: {type(err).__name__}: {err}"
         if study.get("incomplete") is None:
             study["incomplete"] = {"ts": now, "reason": "observer error"}
+
+    # R4 recorder (Meambot PREREG-R4.md): an observer on this pass's snapshots and 15-minute clock; decides nothing here
+    r4 = s.get(R4.STATE_KEY)
+    try:
+        if not isinstance(r4, dict) or "deployed_ts" not in r4:
+            r4 = s[R4.STATE_KEY] = R4.new(now)
+            _append(R4.LOG, {"event": "start", "at": _iso(now), "ts": now, "prereg": R4.PREREG})
+        R4.observe(r4, now, [k for k in snap if tracked[k].get("last_decide") == now], snap, screens,
+                   lambda p: R.features_from_pair(p, now * 1000),
+                   lambda pool: _r4_pair(pool, fetch),
+                   R4.rpc_owner if fetch is _real_get else getattr(fetch, "r4_owner", None),
+                   lambda row: _append(R4.LOG, row))
+        r4["error"] = None
+    except Exception as err:
+        if not isinstance(r4, dict):
+            r4 = s[R4.STATE_KEY] = {}
+        r4["error"] = f"{_iso(now)}: {type(err).__name__}: {err}"
 
     # phone alerts for this run's practice buys and sells, built before the prune (it may drop a sold coin's pool)
     try:
@@ -1168,7 +1249,7 @@ def forward(rows=None):
         _fw_cache.update(sig=sig, out=out)
         return out
     out = {}
-    for p in R.POLICIES + M.POLICIES + MN.POLICIES + QK.POLICIES:
+    for p in R.POLICIES + M.POLICIES + MN.POLICIES + QK.POLICIES + YL.POLICIES + AT.POLICIES:
         mine = [x for x in rows if x["policy"] == p]
         out[p] = stats(mine)
         out[p + "+screen"] = stats([x for x in mine if x.get("screen") == "pass"])
@@ -1179,6 +1260,12 @@ def forward(rows=None):
     p0 = [x for x in rows if x["policy"] == "all"]
     out["quick_control"] = stats(QK.since([x for x in p0 if x.get("screen") == "pass"], start))
     out["quick_all"] = stats(QK.since(p0, start))
+    # P10's comparison period (docs/MEME.md s.21): from the first shadow of any of its four lines
+    y0 = min((x["ts"] for x in rows if x["policy"] in YL.POLICIES and x.get("ts") is not None), default=None)
+    out[YL.EVERYTHING] = stats(YL.since(p0, y0))
+    # P11's comparison period (docs/MEME.md s.22.B): from the first shadow of any of its three lines
+    a0 = min((x["ts"] for x in rows if x["policy"] in AT.POLICIES and x.get("ts") is not None), default=None)
+    out[AT.EVERYTHING] = stats(AT.since(p0, a0))
     return out
 
 
@@ -1198,6 +1285,10 @@ def _bar_for(k, v, fw):
         return False                      # a control is a comparator, never a candidate
     if k.startswith("quick_"):
         return False                      # a comparator, never a candidate
+    if k.startswith("yellow"):            # only P10's own line is a candidate; its controls are comparators
+        return k == YL.POLICY and bar(v, fw.get(YL.EVERYTHING), fw.get(YL.CLEAN), YL.MIN_PER_SLICE)
+    if k.startswith("attention"):         # only P11's own line is a candidate; it must beat (a) and (b) (s.22.D)
+        return k == AT.POLICY and bar(v, fw.get(AT.EVERYTHING), fw.get(AT.COUNT), AT.MIN_PER_SLICE)
     if k.startswith("quick"):
         return bar(v, fw.get("quick_all"), fw.get("quick_control"), QK.MIN_PER_SLICE)
     if k.startswith("moonshot"):
@@ -1329,7 +1420,7 @@ def _view_fresh():
         distributions[name] = bins
     model_results = {
         name: {"passed": _bar_for(name, fw.get(name) or {}, fw)}
-        for name in R.POLICIES + M.POLICIES + MN.POLICIES + QK.POLICIES
+        for name in R.POLICIES + M.POLICIES + MN.POLICIES + QK.POLICIES + (YL.POLICY, AT.POLICY)
         if name not in ("all", "migration_base", "moonshot_base")
     }
     model_results["careful"] = {"stats": stats(careful),
@@ -1361,6 +1452,8 @@ def _view_fresh():
             "migrations": migration_funnel(),
             "moonshots": moonshot_funnel(),
             "quick": quick_view(rows, fw, s),
+            "yellow": yellow_view(rows, fw, s),
+            "attention": attention_view(rows, fw, s),
             "forward": fw, "verdict": verdict(fw, pol, [{"key": t["key"], "net_pct": t["ret_pct"], "ts": t["ts"]} for t in closed]), "cost_pct": st["meme_cost_pct"],
             "rules": {"stop": R.STOP_PCT, "target": R.TARGET_PCT, "hold_min": R.HOLD_MIN},
             "checked": s.get("checked"), "error": s.get("error"), "paper_only": True}
@@ -1420,6 +1513,45 @@ def quick_view(rows, fw, s):
             "rules": {"stop": QK.STOP_PCT, "target": QK.TARGET_PCT, "hold_min": QK.HOLD_MIN}}
 
 
+def yellow_view(rows, fw, s):
+    """Rule P10's card (docs/MEME.md section 21): its closed shadows against the clean, heavy-warning and danger
+    controls and buy-everything, all from the first shadow of the four lines, and how its trades ended."""
+    lines = {p: fw.get(p) or {} for p in YL.POLICIES}
+    mine = [x for x in rows if x["policy"] == YL.POLICY]
+    ends = {}
+    for x in mine:
+        ends[x.get("why")] = ends.get(x.get("why"), 0) + 1
+    shadows = s.get("shadows") or []
+    return {"stats": lines[YL.POLICY], "controls": {p: lines[p] for p in YL.CONTROLS},
+            "everything": fw.get(YL.EVERYTHING) or {}, "ends": ends,
+            "open": {p: len([x for x in shadows if x.get("policy") == p]) for p in YL.POLICIES},
+            "passed": _bar_for(YL.POLICY, lines[YL.POLICY], fw), "min_per_slice": YL.MIN_PER_SLICE,
+            "error": (s.get(YL.STATE_KEY) or {}).get("error"),
+            "rules": {"stop": R.STOP_PCT, "target": R.TARGET_PCT, "hold_min": R.HOLD_MIN, "warn_max": YL.WARN_MAX}}
+
+
+def attention_view(rows, fw, s):
+    """Rule P11's card (docs/MEME.md section 22): its closed shadows against buy-everything (a) and the raw-count line
+    (b), the crowd line (c), how its trades ended, and today's Helius credits against P11's own cap."""
+    lines = {p: fw.get(p) or {} for p in AT.POLICIES}
+    ends = {}
+    for x in rows:
+        if x["policy"] == AT.POLICY:
+            ends[x.get("why")] = ends.get(x.get("why"), 0) + 1
+    shadows = s.get("shadows") or []
+    rec = s.get(AT.STATE_KEY) or {}
+    return {"stats": lines[AT.POLICY], "controls": {p: lines[p] for p in AT.CONTROLS},
+            "everything": fw.get(AT.EVERYTHING) or {}, "ends": ends,
+            "open": {p: len([x for x in shadows if x.get("policy") == p]) for p in AT.POLICIES},
+            "passed": _bar_for(AT.POLICY, lines[AT.POLICY], fw), "min_per_slice": AT.MIN_PER_SLICE,
+            "on": bool(S.load().get("meme_attention")), "key": AT.KEY_FILE.is_file(),     # never opened here: the view only checks it exists
+            "helius": {"day": rec.get("day"), "credits": rec.get("credits", 0), "cap": AT.DAY_CAP,
+                       "reads": rec.get("reads", 0), "capped": rec.get("capped", 0)},
+            "error": rec.get("error"),
+            "rules": {"stop": R.STOP_PCT, "target": R.TARGET_PCT, "hold_min": R.HOLD_MIN, "n_bpm": AT.N_BPM,
+                      "n_buys": AT.N_BUYS, "min_m5_buys": AT.MIN_M5_BUYS, "sample": AT.SAMPLE, "dexes": list(AT.DEXES)}}
+
+
 BOOK_NAMES = {"careful": "Careful: any rule, strict check, no research filter"}
 
 
@@ -1455,7 +1587,7 @@ def lines(v=None):
          % (v["tracked"], v["discoveries"], v["screens"]["pass"], v["screens"]["fail"], v["screens"]["unknown"], v["cost_pct"]),
          "  Forward record (closed shadows, net of cost, stop %d%% / target +%d%% / %d min):"
          % (v["rules"]["stop"], v["rules"]["target"], v["rules"]["hold_min"])]
-    for p in R.POLICIES + M.POLICIES + MN.POLICIES + QK.POLICIES:
+    for p in R.POLICIES + M.POLICIES + MN.POLICIES + QK.POLICIES + YL.POLICIES + AT.POLICIES:
         for name in (p, p + "+screen", p + "+strict", p + "+evidence"):
             x = v["forward"][name]
             if not x["n"] and name != p:
