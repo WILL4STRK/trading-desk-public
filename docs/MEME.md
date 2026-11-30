@@ -1264,6 +1264,8 @@ written. Changing a number or definition after a P10 result is seen restarts the
 
 ## 22. Rule P11: attention, P0's entries on boosted coins that many distinct wallets are buying (pre-registered 2026-11-25, before any P11 code and before any outcome was looked at)
 
+*Record: this section's original pre-registration commit was `f7db2c0` (author time 2026-11-25 04:00:47 UTC, pushed before any P11 code); on 2026-11-30 it was rebased onto windows-desk as `030000b`, text unchanged.*
+
 **Question.** Do P0's own entries do better on coins that are being **paid to be promoted** on DexScreener and are bought
 by many distinct wallets at the same time than buying everything, or than the same rule with DexScreener's raw buy count
 in place of distinct buyers? Paper only. No wallet, key-signing or order path. "No edge" is an allowed and the likely
