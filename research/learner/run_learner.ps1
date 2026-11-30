@@ -52,6 +52,17 @@ function Get-LearnerPid {
     return $null
 }
 
+# Windows PowerShell reads JSON fractions as Decimal. Keep their precision when matching the ledger's text.
+function Get-PredictionTimestamp($value) {
+    $culture = [Globalization.CultureInfo]::InvariantCulture
+    $text = if ($value -is [double]) { $value.ToString('R', $culture) } else { [Convert]::ToString($value, $culture) }
+    $parsed = [decimal]0
+    if ([decimal]::TryParse($text, [Globalization.NumberStyles]::Float, $culture, [ref]$parsed)) {
+        return $parsed.ToString('G29', $culture)
+    }
+    return $null
+}
+
 # Policy-all, screen-pass shadows opened after T18 and open in model.json for $openMin+ minutes, with no line in
 # predictions.jsonl: the learner polls every 30 s, so each should have one. (One that opened and closed between polls goes
 # to the learner's missed count, alerted separately.) Returns @(opens, without_prediction) or $null if model.json is unreadable.
@@ -64,7 +75,10 @@ function Get-OpenLag {
     if ($pt) {
         foreach ($l in ($pt -split "`n")) {
             $k = [regex]::Match($l, '"key"\s*:\s*"([^"]+)"'); $e = [regex]::Match($l, '"entry_ts"\s*:\s*([-0-9.eE+]+)')
-            if ($k.Success -and $e.Success) { $preds[('{0}|{1:R}' -f $k.Groups[1].Value, [double]$e.Groups[1].Value)] = 1 }
+            if ($k.Success -and $e.Success) {
+                $stamp = Get-PredictionTimestamp $e.Groups[1].Value
+                if ($null -ne $stamp) { $preds[('{0}|{1}' -f $k.Groups[1].Value, $stamp)] = 1 }
+            }
         }
     }
     $nowUnix = [double][DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
@@ -73,7 +87,8 @@ function Get-OpenLag {
         if ($s -and $s.policy -eq 'all' -and $s.screen -eq 'pass' -and $null -ne $s.ts -and [double]$s.ts -gt $t18) {
             if (($nowUnix - [double]$s.ts) -lt $openMin * 60) { continue }
             $opens++
-            if (-not $preds.ContainsKey(('{0}|{1:R}' -f $s.key, [double]$s.ts))) { $lag++ }
+            $stamp = Get-PredictionTimestamp $s.ts
+            if ($null -eq $stamp -or -not $preds.ContainsKey(('{0}|{1}' -f $s.key, $stamp))) { $lag++ }
         }
     }
     return @($opens, $lag)

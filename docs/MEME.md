@@ -551,6 +551,45 @@ While building the desk's memecoin play-money accounts (PR #27), a development d
 shared and not acted on. The desk now hides the D1 cards' numbers until `research/downside/out/forward.lock` exists.
 No number in section 17 changes, and the forward window is still read once, as section 17 says.
 
+### 17.3 Note, 2026-11-25 (before the forward window was read)
+
+On 2026-11-24 (about 17:40 UTC) an exploratory table for rule P10 (section 21, PR #35) grouped closed P0 `all` shadows
+by their coin's latest safety-screen flags and showed each group's count, mean, median and win rate. Its rows included P0
+returns from inside the D1 forward window. No D1 veto, V1 or V2 split, stratum, random-veto draw or D1 number was
+computed, and nothing was acted on. Nothing in section 17 changes, and the forward window is still read once.
+### 17.4 Result, 2026-11-30: both vetoes fail (no change to section 17)
+
+The forward window (2026-11-23 03:21:52 to 2026-11-30 03:21:52 UTC, from the author time of the section 17 commit
+`92be491`) was read once, on 2026-11-30 at 14:54 UTC, with `research/downside/d1.py forward` at `27a78c1`. It ran in a
+separate checkout (`C:\Trading\research\downside\repo`), on a share-safe copy of the desk's `shadows.jsonl` (9,502 lines,
+sha256 `0340c4ae06cbedacd90b612a4532dc7accd545a34591d9d3fb04f26c97031e8a`).
+- Lock: `forward.lock`, "forward window read 2026-11-30 14:54 UTC".
+- `forward.json` sha256: `86f3e331a5b3629e79b4add1849c1851cc953dbebd55cdecb64600ade7e880e6`.
+- Before the read, `docs/CHANGES.md` had no P0, screen or section 2/3 entry inside the window.
+- The longest desk restart gap in the window was 63 s (2026-11-26 03:34:38 to 03:35:41 UTC).
+
+17.1's duplicate rule removed **1** close, the one it names. There were **2,438** signals on 1,164 coins in the window,
+and **0** unresolved.
+
+| | V1 | V2 |
+|---|---|---|
+| Skip share | 53.5 % (1,305) | 24.8 % (604) |
+| Kept mean vs skipped mean | -8.27 vs -11.45 | -10.56 vs -8.21 |
+| Mean with the veto vs a random veto | -3.85 vs -4.24 | -7.94 vs -7.52 |
+| **Per-signal gain vs random (95 % whole-coin range)** | **+0.38 [-0.08, +0.76]** | **-0.42 [-0.75, -0.06]** |
+| Slice gains, 4 time slices | +0.83, +0.01, +0.57, -0.54 (3 of 4 positive) | -0.39, -0.46, -0.56, -0.03 (0 of 4) |
+| Severe rate: veto vs random (no veto) | 20.4 % vs 23.6 % (56.0 %) | 44.9 % vs 42.9 % (56.0 %) |
+| Floor: 300 signals, 100 coins | met | met |
+| Gain's lower bound above 0 | no | no |
+| Positive in 3 of 4 slices | yes | no |
+| Severe rate below random | yes | no |
+| **Verdict** | **fail** | **fail** |
+
+**Both vetoes fail. V1's gain range [-0.08, +0.76] crosses 0, and V2 does worse than a random veto.** Neither veto is
+adopted, and no number or rule in section 17 changes. A new veto would need its own pre-registration and a new forward
+window; nothing from this window's numbers may be used to choose its rules or numbers. The desk's D1 cards may show
+these numbers now that `forward.lock` exists (17.2).
+
 ## 18. L1: a continuously learning model on P0's entries (pre-registered 2026-11-23, before any code and before any of its data)
 
 **Why.** Sections 16 and 17 test fixed rules on P0's entries. L1 tests whether a small model that keeps learning from P0's own closed
@@ -960,6 +999,27 @@ parsers with the same signer, mint, token and SOL amounts, block time and slot a
 version-1 transactions searched, the message has no `header` and no `addressTableLookups`, every account key is listed
 in the transaction itself, and meta has no `loadedAddresses`; the parsers read the jsonParsed signer flags, so this needs no change.
 
+### 19.4 C1-S closed, 2026-11-29 (no forward test; no rule in 19 to 19.3 changes)
+
+**Decision.** C1-S is closed without a frozen list. It gets no forward test. C1 is unaffected: its list was frozen in commit `3bd009d`
+(2026-11-29 12:59:27 -05:00), and its forward window runs as section 19 says.
+
+**Why.** The discovery run (`discover.py kol`, report `research/copy/DISCOVERY-C1S.md`, generated 2026-11-29 19:35:44 UTC) does not
+support a list:
+- **Credit cap.** It used the whole 19.1 budget of 300,000 Helius credits. After that, **53,750 candidates** were skipped unscored
+  (`excluded.credit_cap`). So the list depends on the order in which the run reached candidates, not on a full scan.
+- **One rule made the links.** After exclusions, **491 of 494 links** came from rule (b), lead buys. Only **1** came from rule (a), funded, and
+  **2** from rule (c), sweep. Rule (b) does not tie a wallet to the caller's money; (a) and (c) do.
+- **One cluster dominated.** Of the 493 side wallets, **338** were in cluster K30. Only 7 of the 16 main wallets that passed the exchange
+  check had any side wallet. Hundreds of wallets buying shortly before one caller fit copy-bots or a crowd that follows the same signals,
+  not side wallets of that caller.
+
+**Records.** `DISCOVERY-C1S.md` is committed as the record of the run. It holds counts only, no address, name or cluster map.
+`WALLETS-C1S.json` is **not** committed, and nothing reads it. The name-to-cluster map stays only in `C:\Trading\secrets\kol-map.json`.
+
+**A retry is a new study.** It needs its own pre-registration. It links wallets by rules (a) and (c) only, with no rule (b), and its budget
+must be big enough that no candidate is left unscored. Nothing from this run's lists is reused to choose its rules or numbers.
+
 ### 20.2 Amendment, 2026-11-24 (before any snapshot and before any C2 data)
 
 **What exists before this amendment.** No C2 snapshot, buyer list, wallet history, swap, price or P&L exists or has been read. The only
@@ -1034,3 +1094,247 @@ liquidity, age. Every non-exact match is counted and reported.
   before any scan runs.
 
 Nothing else in section 20 changes: the coins, buyers, exclusions, copy rules, pass bar and T20 stay as written.
+
+## 21. Rule P10: yellow, P0's entries on coins with only one or two warn-level flags (pre-registered 2026-11-24, before any P10 code and before any outcome was looked at)
+
+**Question.** Do P0's own entries do better on coins whose safety screen found nothing worse than one or two
+warn-level findings, than on clean coins, on coins with many warnings, or on coins with a danger finding? Paper only.
+No wallet, key or order path. "No edge" is an allowed and the likely answer (section 0). This section is written and
+pushed before any P10 code exists. Sections 2 to 20 are unchanged.
+
+**What was seen before this section.** Only a copy of `screens.json` (2,152 coins, 2026-11-24, SHA-1 `ee62cae5`) was
+read, for its field layout and the number of flags per coin under the definitions below. No shadow, return, exit, price
+or account figure was opened. The counts on that copy: 158 coins unknown, 1 tripping the can't-sell block, 1,120 with
+no flag, 308 with one or two warn-level flags and no danger flag, 13 with three or more warn-level flags and no danger
+flag, and 552 with at least one danger flag.
+
+**How the screen stores a finding (desk/meme.py `screen`, desk/memerules.py).** Each coin's latest screen in
+`screens.json` holds `verdict` and `why` (the plain check), `strict` and `strict_why` (the strict check, section 6) and a
+slim `report`. For Solana the report keeps RugCheck's `score_normalised` and every RugCheck risk as `{name, level}`;
+for BSC, Base and Ethereum it keeps GoPlus's `is_honeypot`, `buy_tax`, `sell_tax`, `cannot_sell_all`,
+`is_open_source`, `holder_count`, `owner_percent` and `creator_percent`. GoPlus owner powers and holder shares
+are only kept as the strict check's reasons.
+
+**The flags, exactly.** A flag is one entry of the lists below, counted on the coin's screen as `screens.json` holds it
+at the decision (the same screen P0's shadow records).
+- **Known screen.** `verdict` is `pass` or `fail` **and** `strict` is `pass` or `fail`. Anything else (`unknown`,
+  missing, not screened yet), or a Solana risk whose `level` is neither `warn` nor `danger`, makes the screen
+  **unknown, and an unknown screen buys in none of the four lines below.**
+- **Danger-level flags.** Solana: each RugCheck risk with `level == "danger"`, plus one flag when `score_normalised` is
+  above 30 (the plain check's "RugCheck risk N/100" reason). BSC, Base, Ethereum: each reason in the plain check's `why`
+  (honeypot, buy tax above 10 %, sell tax above 10 %, cannot sell all, contract not open source).
+- **Warn-level flags.** Solana: each RugCheck risk with `level == "warn"`, plus each reason in `strict_why` (top 10
+  holders above 30 %, creator above 5 %, traded pool locked under 90 %). BSC, Base, Ethereum: each reason in `strict_why`
+  (creator and owner above 5 %, top 10 holders above 30 %, each owner power when ownership is not renounced, creator
+  made a honeypot before, UniV2 LP locked under 90 %). A RugCheck holder warning and a strict holder reason are two
+  flags (two sources), and each list entry counts once.
+- **Not flags.** The research filters R1 to R3 (section 6), a RugCheck score of 30 or less, and the screen's optional
+  `pilot` diagnostics.
+- **Can't-sell block.** The Terminal's `cant_sell` (desk/memeterminal.py as of this commit: freeze authority, honeypot
+  in any risk name or reason or GoPlus `is_honeypot` 1, Token-2022 permanent delegate, transfer hook or non-transferable,
+  a sell tax or transfer fee above 10 % or of unreadable size). A coin it blocks buys in none of the four lines.
+
+**Entry (P10, `yellow`).** Exactly P0's decision (section 3): hour volume >= $20k, one decision point per coin every 15
+minutes, the same fill (the snapshot price at the decision), the same guards (no buy of a coin with no price or whose
+pool already reports under $1,000, none while that coin's shadow in this line is open, none inside the 60-minute
+cooldown after that line's last exit on the coin), on coins whose screen is known, has **0 danger-level flags and 1 or
+2 warn-level flags**, and is not blocked by `cant_sell`. Such a coin always passes the plain check.
+
+**Exits and cost.** Section 3's primary exits (stop -15 %, target +30 %, 4 hours, from the buy price before costs; stop
+first when one sample or candle touches both; replayed from 5-minute candles after a gap, as section 4) and section 2's
+cost (3.5 % round trip, half each side; 6 % on Ethereum as section 6; a pool under $1,000 or without a price is -100 %).
+Shadows are net of the round-trip cost only; the practice account also pays price impact on each side (size / half the
+pool's liquidity).
+
+**Controls (shadow-only lines, the same decision, guards, exits, cost and clock).**
+- (a) `yellow_clean`: P0 on coins with a known screen and **0 flags of any kind**, not blocked (the clean pass).
+- (b) `yellow_heavy`: P0 on coins with **3 or more warn-level flags and 0 danger-level flags**, not blocked.
+- (c) `yellow_danger`: P0 on coins with **at least one danger-level flag**, not blocked.
+The four lines split every known, unblocked P0 decision point into disjoint groups. The comparison period starts at the
+first shadow of any of the four lines; the four lines and buy-everything (`all`, P0 without the screen) are each counted
+on entries at or after that time. Older P0 history is not used for the comparison. Control (b) may stay small (13
+coins in the copy above); it and (c) are reported, not required.
+
+**Practice account.** Its own $100 account (`yellow`), desk sizing (20 % of equity a position, at most 4 open, one
+position per coin), P10's entries only, the exits and cost above. A shadow is recorded for every entry whether or not the
+account can take it. The account is a readable balance; the pass bar is read on the shadows.
+
+**Pass bar (section 5 plus section 8's slices), on P10's closed shadows.** At least 100 trades on at least 50 distinct
+coins; mean and median net return above 0; mean above 0 without its 3 best trades; positive mean in at least 3 of 4
+equal time slices of its own entries, with **at least 10 trades in every slice**; and a mean above **both** control (a)
+and buy-everything (entries since the start above). The 95 % range of the mean, by whole coins, is reported. A pass earns
+only a fresh forward test and a separate pre-registration; it changes no other rule.
+
+**Earlier P0 shadows.** Closed `all` shadows from before the start are reported by the same four flag groups as
+**exploratory description only, labelled so**: counts, mean, median and win rate per group. The screen used is the coin's
+latest screen in a copy of `screens.json`, which is often later than the entry (later information), a stated limit. They
+never change a number here and never count toward the pass bar.
+
+**Running.** P10 and its controls add shadow lines to the desk scan, and their gap replays share the GeckoTerminal candle
+budget with every other shadow. A P10 error is kept on its own record (`yellow_v1`) and never stops the scan, like P9.
+The code deploys only after the D1 read (section 17, after 2026-11-30 07:24 UTC), together with the shadow replay-budget
+change, so nothing here touches the D1 window.
+
+**Changes.** Changing any number or definition in this section after a result is seen restarts the count and is logged
+in docs/CHANGES.md.
+
+### 21.1 Amendment, 2026-11-25 (after review, before any P10 forward data)
+
+No P10 code has run on the desk: PR #35 is not merged or deployed, so no P10, `yellow_clean`, `yellow_heavy` or
+`yellow_danger` shadow exists. **What was seen before this amendment:** the section 21 counts of flags per coin on the
+`screens.json` copy, and the exploratory table of earlier P0 shadows by flag group (count, mean, median and win rate per
+group, PR #35). The two fixes below come from how the flags are built (two of them measured the same thing twice), not
+from those returns.
+
+1. **The RugCheck score is no longer its own danger flag.** RugCheck builds `score_normalised` from the same risks, so
+   counting a score above 30 beside them counted those risks twice. It now counts as **one danger flag only when the
+   report has no risk list** (`risks` absent, null or empty) and the score is above 30. One consequence, stated now: a
+   Solana coin whose score is above 30 but whose risks are all `warn` fails the plain check (section 3) yet can be a
+   P10 coin. Section 21's sentence "Such a coin always passes the plain check" is withdrawn. P10's practice account buys
+   on P10's own decision; it does not also require the plain check.
+2. **One warn flag per topic.** Warn-level findings are grouped into topics, and each topic present counts as **one**
+   warn flag, however many findings or sources name it:
+   - **Holder concentration:** the RugCheck warn risks `High holder concentration`, `Single holder ownership`,
+     `Top 10 holders high ownership`, `High ownership` and `High holder correlation`, and the strict reasons
+     "top 10 holders N%", "creator holds N%" (Solana) and "creator and owner hold N%" (EVM).
+   - **LP lock:** the RugCheck warn risk `Large Amount of LP Unlocked`, and the strict reasons "pool N% locked"
+     (Solana) and "LP N% locked" (EVM).
+   - **Every other RugCheck warn risk:** one topic per risk name (for example `Low Liquidity`, `Copycat token`,
+     `Mutable metadata`, `Low amount of LP Providers`, `High market cap per holder`, `Fee config enabled`).
+   - **Every other strict reason:** one topic per reason text with its numbers removed (each EVM owner power on its
+     own, and "creator made a honeypot before").
+   The four groups are then 0 topics (clean, with 0 danger flags), 1 or 2 topics (P10), 3 or more topics (control b),
+   and any danger flag (control c). Danger flags are unchanged otherwise: each RugCheck `danger` risk, and on BSC, Base
+   and Ethereum each plain-check reason.
+3. **The screen at the decision.** P10 and its three controls read the coin's screen as it is stored in `screens.json`
+   at the decision time (the screen the desk's run holds when it decides), never a later one. Each P10-family shadow
+   records its danger and warn-topic counts at entry, so the groups can be re-checked from the shadows alone. (The
+   exploratory table above used each coin's latest screen; that was a limit of a description, not of the rule.)
+4. **Coins that move, counts only** (the same 2,152-coin copy, SHA-1 `ee62cae5`, original section 21 against 21.1):
+   - 14 move from danger to P10, and 2 from danger to control b. All 16 had a score above 30 as their only danger flag.
+   - 5 move from control b to P10, because holder findings now count once.
+   - No other coin moves. Clean stays 1,120, unknown 158 and blocked 1.
+   - Groups under 21.1: P10 327 (was 308), control b 10 (was 13), control c 536 (was 552).
+   - The LP-lock topic moves no coin on this copy, because `Large Amount of LP Unlocked` appears only at `danger` level there.
+
+Nothing else in section 21 changes: entry, guards, exits, cost, controls, comparison period, pass bar and running are as
+written. Changing a number or definition after a P10 result is seen restarts the count (docs/CHANGES.md).
+
+## 22. Rule P11: attention, P0's entries on boosted coins that many distinct wallets are buying (pre-registered 2026-11-25, before any P11 code and before any outcome was looked at)
+
+**Question.** Do P0's own entries do better on coins that are being **paid to be promoted** on DexScreener and are bought
+by many distinct wallets at the same time than buying everything, or than the same rule with DexScreener's raw buy count
+in place of distinct buyers? Paper only. No wallet, key-signing or order path. "No edge" is an allowed and the likely
+answer (section 0). This section is written and pushed before any P11 code exists. Sections 2 to 21 are unchanged.
+
+**What this tests, plainly.** The attention signal is DexScreener's `boosts.active` on the coin's pair. A boost is
+**paid promotion**: someone bought it. This rule tests paid promotion together with distinct buyers. It does **not**
+test organic attention or page views. DexScreener's documented API (docs.dexscreener.com, read 2026-11-25) has no page
+views, no trending rank and no trending score; its docs say page visitors feed a "Trending Score" used only on the website
+and app. No scraper is used, and none may be added under this section.
+
+**What was seen before this section (counts only, no price change, return, exit or account figure).** Two one-hour
+read-only probes on 2026-11-25 over the desk's 250 tracked Solana coins:
+- DexScreener, 979 coin-time points (one per coin every 15 minutes): m5 buys median 0, p90 17, p95 82, p99 755; 9.2 %
+  of points had m5 buys >= 20; `boosts.active` > 0 on 9.0 %; 22 % of the m5-buys->=20 points were boosted.
+- Helius, 285 pool reads (68 on coins with m5 buys >= 20, and one sweep of every coin): distinct buyers per 15 minutes
+  on the m5-buys->=20 coins p25 22, median 107, p75 228, p90 293; rank correlation with m5 buys 0.39.
+- The 68 m5-buys->=20 reads again, with the same end times, cut to the last 300 transactions (the frozen read below),
+  to set N and N_b: 53 of the 68 reads returned the full 300 (median covered time 209 seconds); bpm p25 3.0, median 11.0, p75 34.66, p90 72.5; DexScreener m5 buys at the same points p25 50, median 136, p75 370, p90 571; bot-like wallets 5.3 % of buying wallets. Pool kinds: PumpSwap 53, pump.fun 8, Meteora 4 (5.9 %), Raydium 2, Orca 1. The rerun file `rerun300.jsonl` has SHA-1 `c1406ab6`.
+About 14,360 Helius credits were spent on these probes, all from the main key's 20,000-credit study cap.
+
+### 22.A Definitions
+
+- **Decision.** Exactly P0's decision (section 3): hour volume >= $20k, one decision point per coin every 15 minutes,
+  the same fill (the snapshot price at the decision), the same guards (no buy of a coin with no price or whose pool
+  already reports under $1,000, none while that coin's shadow in this line is open, none inside the 60-minute cooldown
+  after that line's last exit on the coin). Solana only.
+- **Busy.** The coin's DexScreener snapshot at the decision has `txns.m5.buys` >= **20**.
+- **Pool kind.** The tracked pool's DexScreener `dexId` at the decision is `pumpfun` or `pumpswap`. Meteora was 5.9 % of the rerun reads, under section 22's 10 % line, so P11 and its controls (b) and (c) are restricted to these two kinds; Meteora, Raydium, Orca and every other kind buy in none of them. (a) is P0 as is.
+- **Boosted.** The snapshot's `boosts.active` > 0. **Not boosted**: `boosts.active` is 0 or missing.
+- **Decision round.** `floor(decision time / 900)`, the UTC quarter hour the decision falls in.
+- **Control (c) sample.** A busy, not-boosted coin is sampled in a round when
+  `random.Random("22:%d:%s" % (round, coin key)).random() < 0.15` (coin key = `solana:<mint>`). The seed is fixed by
+  22, the round and the coin, so every draw can be re-made from the record. About 15 % of such coins are read each round.
+- **The read (Helius).** One `getTransactionsForAddress` call on the coin's tracked pool: `transactionDetails: "full"`,
+  `sortOrder: "desc"`, `limit: 300`, `encoding: "json"`, `maxSupportedTransactionVersion: 1`, filters
+  `blockTime >= decision - 900` and `< decision`, `status: "succeeded"`. At most 300 transactions, no further page.
+- **A buy.** In one successful transaction, a signer whose balance of the coin rises while the summed balance of the
+  coin held by non-signers (the pool or its vault) falls. Any quote token counts, not only SOL. A sell is the reverse.
+- **Excluded wallets.** The pool; the coin's **creator** (the fee payer of the mint's earliest transaction, one
+  `getTransactionsForAddress` call on the mint, `sortOrder: "asc"`, `limit: 1`, cached per coin); and **bot-like**
+  wallets in the read: more than 5 buys and sells of this coin, or a buy and a sell in the same slot.
+- **Covered time.** 900 seconds when the read returns fewer than 300 transactions; otherwise
+  `max(60, decision time - oldest block time in the read)`.
+- **Buyers per covered minute (bpm).** Distinct buying wallets after the exclusions, times 60, divided by the covered time
+  in seconds.
+- **N = 34.66** buyers per covered minute: the 75th percentile of bpm over the 68 rerun reads above (all pool kinds;
+  nearest rank: the value at 0-based index 51 = floor(0.75 x 68) of the sorted values, 34.6602), frozen here.
+- **N_b = 370** m5 buys: the 75th percentile of DexScreener m5 buys at the same 68 decision points (the same
+  nearest rank, index 51), frozen here (control b).
+
+### 22.B Lines (shadow lines, the same decision, guards, exits, cost and clock)
+
+- **P11 `attention`:** P0's decision on a busy, boosted coin on a pump.fun or PumpSwap pool with **bpm >= N**.
+- **(a) `attention_all`, comparator:** P0 (`all`, no screen) entries at or after the start below. Must beat.
+- **(b) `attention_count`:** P0's decision on a busy, boosted coin on a pump.fun or PumpSwap pool with DexScreener **m5 buys >= N_b**
+  (no Helius read). Tests whether distinct buyers add anything over the raw buy count. Must beat.
+- **(c) `attention_crowd`:** P0's decision on a busy, **not-boosted**, sampled coin on a pump.fun or PumpSwap pool with **bpm >= N**.
+  Crowd without the paid signal. Reported, not required.
+
+A coin can be in P11 and (b) at once. Each P11-family shadow records at entry: `boosts.active`, m5 buys, the read's
+transaction count, covered seconds, buyers, bot-like wallets, bpm, the round, and whether the coin was sampled.
+
+**Reads are made only when they can matter:** a busy boosted coin on a pump.fun or PumpSwap pool at a P0 decision (for P11) when P11 has no
+open shadow and no cooldown on it, and a busy, not-boosted, sampled coin (for c) under the same test for (c). (b) never
+reads.
+
+**Exits and cost.** Section 3's primary exits (stop -15 %, target +30 %, 4 hours, from the buy price before costs; stop
+first when one sample or candle touches both; replayed from 5-minute candles after a gap, as section 4) and section 2's
+cost (3.5 % round trip, half each side; a pool under $1,000 or without a price is -100 %). Shadows are net of the
+round-trip cost only; the practice account also pays price impact on each side.
+
+**The start.** The comparison period starts at the first shadow of any of P11, (b) or (c). Every line, and (a), is
+counted on entries at or after it. Older P0 history is not used.
+
+### 22.C Practice account
+
+Its own $100 account (`attention`), desk sizing (20 % of equity a position, at most 4 open, one position per coin),
+P11's entries only, gated by the plain safety screen (section 3, `pass`) like the other practice books. A shadow is
+recorded for every entry whether or not the account can take it. The pass bar is read on the shadows.
+
+### 22.D Pass bar (section 5 plus section 8's slices), on P11's closed shadows
+
+At least 100 trades on at least 50 distinct coins; mean and median net return above 0; mean above 0 without its 3 best
+trades; positive mean in at least 3 of 4 equal time slices of its own entries, with at least 10 trades in every slice;
+and a mean above **both** (a) and (b). The 95 % range of the mean, by whole coins, is reported. A pass earns only a fresh
+forward test and a separate pre-registration; it changes no other rule.
+
+### 22.E Helius budget and running
+
+- **Own key, own cap.** P11 reads only with its own key file (`C:\Trading\secrets\helius-p11.key`), never the C1/C2
+  key. Its cap is **30,000 credits a UTC day**, a hard stop: a read is not sent when the day's credits plus 40 would pass
+  30,000. Credits are counted as Helius bills them (full mode: 10 per 100 transactions returned, rounded up, minimum 10;
+  failed calls free). Every read is logged (`attention_reads.jsonl`: time, coin, round, reason, transactions, credits,
+  the day's total, buyers, bot-like, covered seconds, bpm). Coins that needed a read but met the cap are counted per day
+  and shown; they buy in neither P11 nor (c), a stated bias on capped days.
+- **Off by default.** Setting `meme_attention` is off and no P11-family line can fire while it is off or the key file is
+  missing. It starts only after the user's Helius plan decision (2026-12-01) and after the D1 read (section 17, after
+  2026-11-30 07:24 UTC); the code deploys only after the D1 read.
+- **Guarded.** A read uses a 15-second timeout, at most one request a second, and no retry inside the scan. A P11 error
+  is kept on its own record (`attention_v1`) and never stops the scan, like P9 and P10. A failed read means no P11 or (c)
+  decision for that coin at that point.
+
+### 22.F Limits, stated now
+
+- **Fresh-wallet bundlers can fake uniqueness.** One coin in the probe had 296 buyers in 15 minutes and none bot-like.
+  Many new wallets funded by one source look like many buyers here; this section does not trace funding.
+- **Meteora pools parse poorly.** Their swaps often move balances through accounts this buy definition does not see (in
+  the probe one Meteora pool gave 3 buys from 299 transactions). They were 5.9 % of the rerun reads, so P11 is restricted to pump.fun and PumpSwap pools (22.A) and Meteora's parsing does not enter any line. The restriction also drops the few Raydium and Orca pools (3 of 68). On PumpSwap and pump.fun only, the same p75 would have been 36.92; N stays 34.66 as frozen from all 68.
+- **Paid promotion is not views.** See above. A result here says nothing about organic attention.
+- **The 300-transaction read** covers less than 15 minutes on busy pools; bpm corrects for the covered time but a short
+  burst can dominate it.
+- **The (c) sample is small** (about 15 % of busy not-boosted coins); it is reported, not required.
+
+**Changes.** Changing any number or definition in this section after a result is seen restarts the count and is logged
+in docs/CHANGES.md.
