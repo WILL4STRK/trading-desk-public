@@ -26,3 +26,6 @@ research/downside/out/
 kol-map.json
 research/copy/input/
 research/copy/cache/
+
+# graphify: per-worktree code graph, rebuilt locally (graphify update .)
+graphify-out/
