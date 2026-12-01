@@ -1630,3 +1630,17 @@ No pass by the 400 look is a fail. A pass is a lead only: it earns a fresh pre-r
 
 **Changes.** Changing any number or definition in this section after a result is seen restarts the count and is logged
 in docs/CHANGES.md.
+
+### 24.1 Amendment, 2026-12-01 (in review of PR #64, before CF1 has started and before any CF1 data exists)
+
+1. **Bootstrap bound at alpha / 4.** 24.E item 5 now uses the **0.625th percentile** (alpha 0.025 split over the 4 looks,
+   0.025 / 4 = 0.00625), not the 2.5th, at each of the 4 looks, as C1 splits its alpha (19.D). Everything else in item 5
+   (whole coins, 10,000 resamples, seed 24) is unchanged. The line in 24.E that the four looks are not corrected for
+   multiplicity no longer holds.
+2. **A price with no liquidity is a missing price.** A DexScreener read that has a price but no liquidity figure counts
+   as **no price**, everywhere in 24.A and 24.D: it is not an entry read, and for an open position it is a missing sample
+   (it counts toward the 10-minute and the time-limit dead-pool rules). Without a liquidity figure neither the fill nor
+   the price impact can be priced.
+3. **Section 23 is reserved for C1b** (on hold). It is not written; the number is kept free for it.
+
+Nothing else in section 24 changes.
