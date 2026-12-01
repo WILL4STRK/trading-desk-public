@@ -274,9 +274,79 @@ class TelegramTiers(Digest):
         self.assertEqual(len(self.got), 1)                           # only the [COPY NOW]: each buy was under 1 SOL
         self.assertEqual(self.line(0), "🔴 STRONG · [COPY NOW] S%s · 3 wallets in 2 min · $0.0002000 · liq $25k" % a[:3])
 
+    def scenario(self, filter_on, n_sold):
+        """5 wallets first-buy one coin (1.2 SOL each); n_sold of the first three sell before the 4th and 5th buy.
+        Returns (files written, ntfy pushes, Telegram messages, the call rows' tg tiers) in a fresh folder."""
+        self.dir = Path(tempfile.mkdtemp(prefix="tgrug-"))
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.clk.t = 1796058600.0
+        with mock.patch.object(FP, "TG_RUG_FILTER", filter_on):
+            fp = self.make(5)
+            fp.consensus = FP.Consensus(5, last=fp.consensus.last)
+            a = coin(50)
+            for i in range(3):
+                self.trade(fp, i, a, i + 1, 1.2)
+                self.clk.t += 20
+            for i in range(n_sold):
+                self.trade(fp, i, a, i + 4, 1.2, buy=False)
+                self.clk.t += 20
+            for j, i in enumerate((3, 4)):
+                self.trade(fp, i, a, j + 8, 1.2)
+                self.clk.t += 20
+            self.clk.t = 1796059205.0
+            fp.digest()
+        files = {p.name: p.read_bytes() for p in sorted(self.dir.glob("*.jsonl"))}
+        return files, list(self.pushes), list(self.got), [r["tg"] for r in FP.read_rows(self.dir / FP.CALLS)]
+
+    def test_rug_filter_marks_a_copy_now_whose_callers_mostly_sold(self):
+        files, pushes, got, tiers = self.scenario(True, 3)
+        firsts = [m.split("\n")[0] for m in got]
+        buy4 = next(m for m in got if " BUY " in m and "4 wallets" in m)
+        buy5 = next(m for m in got if " BUY " in m and "5 wallets" in m)
+        now = next(m for m in got if "[COPY NOW]" in m)
+        self.assertTrue(buy4.startswith("🟡 ⚠️ C1-04 BUY "))         # a STRONG candidate (4 wallets, liq $25k) with 3 sold: ⚠️
+        self.assertEqual(buy4.split("\n")[1], "⚠️ 3 of 4 callers already sold")
+        self.assertTrue(buy5.startswith("🟡 ⚠️ C1-05 BUY "))
+        self.assertTrue(now.startswith("🟡 ⚠️ [COPY NOW] S"))
+        self.assertEqual(now.split("\n")[1], "⚠️ 3 of 5 callers already sold")
+        self.assertEqual(now.split("\n")[2][:30], "https://dexscreener.com/solana")
+        self.assertEqual([x for x in firsts if x.startswith("🔴")][:1], [firsts[2]])   # the 3rd buy (3 wallets, none sold) is still STRONG
+
+    def test_rug_filter_leaves_two_sold_alone_and_off_means_off(self):
+        _, _, got, _ = self.scenario(True, 2)
+        self.assertFalse(any("already sold" in m for m in got))
+        self.assertTrue(next(m for m in got if "[COPY NOW]" in m).startswith("🔴 STRONG · [COPY NOW] S"))
+        _, _, got, _ = self.scenario(False, 3)
+        self.assertFalse(any("already sold" in m for m in got))
+        self.assertTrue(next(m for m in got if "[COPY NOW]" in m).startswith("🔴 STRONG · [COPY NOW] S"))
+
+    def test_rug_filter_changes_only_telegram_text(self):
+        on = self.scenario(True, 3)
+        off = self.scenario(False, 3)
+        self.assertEqual(set(on[0]), {"calls.jsonl", "now-pushes.jsonl", "digests.jsonl"})
+        self.assertEqual(on[0], off[0])                              # calls, now-pushes and digests byte for byte (ids and times from the clock)
+        self.assertEqual(on[1], off[1])                              # ntfy: the [COPY NOW] push and the digest, same text
+        self.assertEqual(on[3], off[3])                              # calls.jsonl keeps the unfiltered tier
+        self.assertIn("strong", on[3])
+        self.assertEqual(len(on[2]), len(off[2]))                    # same number of Telegram messages, only some texts differ
+        self.assertNotEqual(on[2], off[2])
+        self.assertEqual([m for m in on[2] if "already sold" not in m], [m for m in off[2] if m in on[2]])
+
+    def test_a_restart_remembers_who_sold(self):
+        self.scenario(True, 3)
+        fp = self.make(5)                                            # same folder: the tracker is rebuilt from calls.jsonl
+        self.assertEqual(len(fp.sold_tags[coin(50)]), 3)
+        self.assertEqual(fp.sold_warn(coin(50), ["C1-01", "C1-02", "C1-03", "C1-04", "C1-05"]), "⚠️ 3 of 5 callers already sold")
+        self.assertIsNone(fp.sold_warn(coin(50), ["C1-04", "C1-05"]))
+        eight = ["C1-%02d" % i for i in range(1, 9)]
+        self.assertIsNone(fp.sold_warn(coin(50), eight))             # 3 of 8 sold: fewer than half, no warning (the 2026-12-01 TOY win)
+        fp.sold_tags[coin(50)].add("C1-04")
+        self.assertEqual(fp.sold_warn(coin(50), eight), "⚠️ 4 of 8 callers already sold")
+
     def test_the_settings(self):
         self.assertEqual((FP.TG_MIN_SOL, FP.STRONG_WALLETS, FP.STRONG_WINDOW_S, FP.STRONG_TOP_SOL, FP.STRONG_MIN_LIQ),
                          (1.0, 3, 600.0, 2.0, 5000.0))
+        self.assertEqual((FP.TG_RUG_FILTER, FP.TG_SOLD_MIN), (True, 3))
         self.assertEqual(FP.STRONG_TOP, ("C1-01", "C1-02", "C1-03", "C1-04", "C1-05"))
 
 

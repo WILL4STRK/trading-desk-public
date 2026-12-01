@@ -30,6 +30,10 @@ a second): first buys of at least TG_MIN_SOL, the sells of those positions, and 
 🔴 STRONG (STRONG_WALLETS C1 wallets in 10 min, or a STRONG_TOP wallet with STRONG_TOP_SOL or more; and no rug badge,
 liquidity at least STRONG_MIN_LIQ, can't-sell check clear), 🟡 normal, 🟡 ⚠️ creator rug history; sells 🟢 in profit since
 the buy call, ⚪ not. The Terminal still shows every call.
+Rug filter (Telegram text only, MEME 25.x): a STRONG buy or a [COPY NOW] whose calling wallets have mostly already sold
+(TG_SOLD_MIN or more of them, and at least half, sold the coin before the alert) goes out as "🟡 ⚠️ ..." with the line "⚠️ 3 of 5 callers already
+sold". The check reads only the calls already written, no network, so it always answers. calls.jsonl, now-pushes.jsonl,
+ntfy, the digest and the paper files are untouched; calls.jsonl keeps the unfiltered tier. TG_RUG_FILTER = False turns it off.
 """
 import base64
 import json
@@ -90,6 +94,8 @@ STRONG_WINDOW_S = 600.0
 STRONG_TOP = tuple("C1-%02d" % i for i in range(1, 6))   # ... or one of these wallets bought STRONG_TOP_SOL or more,
 STRONG_TOP_SOL = 2.0
 STRONG_MIN_LIQ = 5000.0        # and the coin has no rug badge, liquidity at least this (USD) and no can't-sell reason
+TG_RUG_FILTER = True           # Telegram text only: mark a STRONG / [COPY NOW] when its callers mostly sold already
+TG_SOLD_MIN = 3                # ... at least this many of its calling wallets sold the coin before the alert (MEME 25.x)
 CANT_SELL_TTL_S = 600.0        # the fast path's own can't-sell answers are reused this long (unknown ones are not kept)
 _lock = threading.Lock()
 
@@ -302,7 +308,12 @@ def tg_tier(n_wallets, tag, sol, rug, liq, cant_sell):
     return "strong" if why == [] else "normal"
 
 
-TG_PREFIX = {"strong": "🔴 STRONG · ", "normal": "🟡 ", "rug": "🟡 ⚠️ "}
+TG_PREFIX = {"strong": "🔴 STRONG · ", "normal": "🟡 ", "rug": "🟡 ⚠️ ", "warn": "🟡 ⚠️ "}
+
+
+def tg_warn_tier(tier, warn):
+    """The tier the Telegram text uses: a STRONG or normal alert with a filter warning is "warn"; a "rug" or sell is left as is."""
+    return "warn" if warn and tier in ("strong", "normal") else tier
 
 
 def _usd(x):
@@ -313,7 +324,7 @@ def _liq(x):
     return "liq ?" if x is None else "liq $%dk" % round(x / 1000.0)
 
 
-def tg_text(tier, tag, side, symbol, mint, sol, px_usd, liq=None, n_wallets=1, span_s=0, since=None, rug=None, now=False):
+def tg_text(tier, tag, side, symbol, mint, sol, px_usd, liq=None, n_wallets=1, span_s=0, since=None, rug=None, now=False, warn=None):
     """One Telegram message: the tier line, rug badges (if any), the DexScreener link, the disclaimer.
     "🔴 STRONG · C1-07 BUY SYMBOL · 2.4 SOL · 3 wallets in 6 min · $price · liq $xk"; a sell starts 🟢 (in profit
     since the buy call) or ⚪; now=True: a [COPY NOW] line."""
@@ -326,7 +337,7 @@ def tg_text(tier, tag, side, symbol, mint, sol, px_usd, liq=None, n_wallets=1, s
         line = "%s[COPY NOW] %s%s · %s · %s" % (TG_PREFIX[tier], symbol, wallets, _usd(px_usd), _liq(liq))
     else:
         line = "%s%s BUY %s · %.2f SOL%s · %s · %s" % (TG_PREFIX[tier], tag, symbol, sol, wallets, _usd(px_usd), _liq(liq))
-    badges = "; ".join(b["text"] for b in _badges(rug)) if side != "sell" else ""
+    badges = "; ".join([b["text"] for b in _badges(rug)] + ([warn] if warn else [])) if side != "sell" else ""
     return "%s\n%shttps://dexscreener.com/solana/%s\n%s" % (line, badges + "\n" if badges else "", mint, C.ALERT_DISCLAIMER)
 
 
@@ -520,6 +531,14 @@ class FastPath:
         for r in rows:
             if r["side"] == "buy" and r.get("first_buy"):
                 self.coin_buys.setdefault(r["mint"], []).append((r.get("t_chain") or r["t_push"], r["tag"]))
+        self.sold_tags = {}                             # mint -> {tag} that sold the coin after its own buy call (rug filter)
+        bought = set()
+        for r in rows:
+            k = (r["tag"], r["mint"])
+            if r["side"] == "buy":
+                bought.add(k)
+            elif k in bought:
+                self.sold_tags.setdefault(r["mint"], set()).add(r["tag"])
         self.nows_path = self.home / NOWS
         self.consensus = Consensus(consensus_n, last={r["mint"]: r["t_chain"] for r in read_rows(self.nows_path)})
 
@@ -576,7 +595,9 @@ class FastPath:
         own = s["sol"] / s["tokens"]                    # SOL per token, the wallet's own swap
         buy = self.open_buy.get((tag, mint)) if s["side"] == "sell" else None
         since = round((own / buy["own_px_sol"] - 1) * 100, 2) if buy and buy.get("own_px_sol") else None
-        sym = (self.symbol(mint) if not (follower or self.busy()) else None) or mint[:6]
+        if buy:
+            self.sold_tags.setdefault(mint, set()).add(tag)
+        sym =(self.symbol(mint) if not (follower or self.busy()) else None) or mint[:6]
         sol_usd = self.sol_usd()
         rug = None
         if self.rugs:
@@ -612,8 +633,9 @@ class FastPath:
         px_usd = own * sol_usd if sol_usd else q.get("px")
         if self.tg and first and s["sol"] >= TG_MIN_SOL:
             tier = tg_tier(n_w, tag, s["sol"], rug, q.get("liq"), lambda: self.cant_sell(mint))
-            tg_msg = tg_text(tier, tag, "buy", q.get("symbol") or sym, mint, s["sol"], px_usd, q.get("liq"), n_w, span,
-                             rug=rug)
+            warn = self.sold_warn(mint, [x[1] for x in lst])          # the logged tier stays as it was; only the text changes
+            tg_msg = tg_text(tg_warn_tier(tier, warn), tag, "buy", q.get("symbol") or sym, mint, s["sol"], px_usd,
+                             q.get("liq"), n_w, span, rug=rug, warn=warn)
         elif self.tg and s["side"] == "sell" and (tag, mint) in self.tg_buys:
             tier = "sell"
             tg_msg = tg_text(None, tag, "sell", q.get("symbol") or sym, mint, s["sol"], px_usd, since=since)
@@ -668,10 +690,21 @@ class FastPath:
             top = [m for m in members if m[1] in STRONG_TOP and ((m[2] or {}).get("sol") or 0) >= STRONG_TOP_SOL]
             tier = tg_tier(len(members), top[0][1] if top else None, STRONG_TOP_SOL, rug, row.get("liq"),
                            lambda: self.cant_sell(row["mint"]))
-            self.tg(title, tg_text(tier, None, "buy", row.get("symbol") or row["mint"][:6], row["mint"], 0,
+            warn = self.sold_warn(row["mint"], [m[1] for m in members])
+            self.tg(title, tg_text(tg_warn_tier(tier, warn), None, "buy", row.get("symbol") or row["mint"][:6], row["mint"], 0,
                                    row.get("px_push"), row.get("liq"), len(members), members[-1][0] - members[0][0],
-                                   rug=rug, now=True), rec["id"])
+                                   rug=rug, now=True, warn=warn), rec["id"])
         return rec
+
+    def sold_warn(self, mint, tags):
+        """"⚠️ 3 of 5 callers already sold" when at least TG_SOLD_MIN of these calling wallets (distinct tags), and at least half
+        of them, have sold the coin after their own buy call; else None. Reads only calls already seen: no network, no wait,
+        so it always answers."""
+        if not TG_RUG_FILTER:
+            return None
+        tags = set(tags)
+        n = len(tags & self.sold_tags.get(mint, set()))
+        return "⚠️ %d of %d callers already sold" % (n, len(tags)) if n >= TG_SOLD_MIN and 2 * n >= len(tags) else None
 
     def cant_sell(self, mint, now=None):
         """Can't-sell reasons for a STRONG candidate ([] clear, None unknown), known answers kept CANT_SELL_TTL_S."""
