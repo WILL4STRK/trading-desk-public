@@ -25,8 +25,11 @@ BUY or SELL call; a SELL names its BUY's id. It is separate from the paper logs.
 
 Instant pushes (display and alerts only): when CONSENSUS_N distinct C1 wallets have first-bought one coin within
 CONSENSUS_WINDOW_S, a "[COPY NOW]" ntfy push goes out at once (one per coin per 24 h, logged in now-pushes.jsonl); the
-15-minute digest stays as the summary. With C:\\Trading\\secrets\\telegram.json present, every first buy and every sell is
-also sent to Telegram, in the call's own text, at most one message a second.
+15-minute digest stays as the summary. With C:\\Trading\\secrets\\telegram.json present, Telegram gets (at most one message
+a second): first buys of at least TG_MIN_SOL, the sells of those positions, and every [COPY NOW]. Each starts with a tier:
+🔴 STRONG (STRONG_WALLETS C1 wallets in 10 min, or a STRONG_TOP wallet with STRONG_TOP_SOL or more; and no rug badge,
+liquidity at least STRONG_MIN_LIQ, can't-sell check clear), 🟡 normal, 🟡 ⚠️ creator rug history; sells 🟢 in profit since
+the buy call, ⚪ not. The Terminal still shows every call.
 """
 import base64
 import json
@@ -74,6 +77,13 @@ NOWS = "now-pushes.jsonl"      # one line per [COPY NOW] push (sent, capped or b
 TELEGRAM_FILE = C.SECRETS / "telegram.json"   # {"token": ..., "chat_id": ...}; absent = no Telegram
 TG_EVERY = 1.0                 # at most one Telegram message a second
 TG_QUEUE_MAX = 2000            # messages waiting beyond this are dropped (and counted)
+TG_MIN_SOL = 1.0               # Telegram gets a first buy only when the wallet spent at least this much SOL
+STRONG_WALLETS = 3             # STRONG: this many distinct C1 wallets first-bought the coin within STRONG_WINDOW_S ...
+STRONG_WINDOW_S = 600.0
+STRONG_TOP = tuple("C1-%02d" % i for i in range(1, 6))   # ... or one of these wallets bought STRONG_TOP_SOL or more,
+STRONG_TOP_SOL = 2.0
+STRONG_MIN_LIQ = 5000.0        # and the coin has no rug badge, liquidity at least this (USD) and no can't-sell reason
+CANT_SELL_TTL_S = 600.0        # the fast path's own can't-sell answers are reused this long (unknown ones are not kept)
 _lock = threading.Lock()
 
 
@@ -269,7 +279,57 @@ def now_text(members, symbol, mint, now_usd, rugs=None):
                                    C.ALERT_DISCLAIMER)
 
 
-# ---- Telegram: every call, instantly, when a bot is configured -------------------------------------------------------------
+# ---- Telegram tiers: which calls go, and the first characters of each message --------------------------------------------
+
+def tg_tier(n_wallets, tag, sol, rug, liq, cant_sell):
+    """"strong", "normal" or "rug" for a buy that passed TG_MIN_SOL (or a [COPY NOW]). cant_sell: the can't-sell reasons
+    ([] = clear, None = unknown; unknown is never STRONG). cant_sell may be a function, called only when all else is STRONG."""
+    from research.copy import creators as CR
+    if CR.any_rug(rug):
+        return "rug"
+    if not (n_wallets >= STRONG_WALLETS or (tag in STRONG_TOP and sol >= STRONG_TOP_SOL)):
+        return "normal"
+    if liq is None or liq < STRONG_MIN_LIQ:
+        return "normal"
+    why = cant_sell() if callable(cant_sell) else cant_sell
+    return "strong" if why == [] else "normal"
+
+
+TG_PREFIX = {"strong": "🔴 STRONG · ", "normal": "🟡 ", "rug": "🟡 ⚠️ "}
+
+
+def _usd(x):
+    return ("$" + _num(x)) if x else "$?"
+
+
+def _liq(x):
+    return "liq ?" if x is None else "liq $%dk" % round(x / 1000.0)
+
+
+def tg_text(tier, tag, side, symbol, mint, sol, px_usd, liq=None, n_wallets=1, span_s=0, since=None, rug=None, now=False):
+    """One Telegram message: the tier line, rug badges (if any), the DexScreener link, the disclaimer.
+    "🔴 STRONG · C1-07 BUY SYMBOL · 2.4 SOL · 3 wallets in 6 min · $price · liq $xk"; a sell starts 🟢 (in profit
+    since the buy call) or ⚪; now=True: a [COPY NOW] line."""
+    wallets = " · %d wallets in %d min" % (n_wallets, max(1, int(round(span_s / 60.0)))) if n_wallets >= 2 else ""
+    if side == "sell":
+        line = "%s %s SELL %s · %.2f SOL · %s since call · %s" % (
+            "🟢" if since is not None and since > 0 else "⚪", tag, symbol, sol,
+            "?" if since is None else "%+.0f%%" % since, _usd(px_usd))
+    elif now:
+        line = "%s[COPY NOW] %s%s · %s · %s" % (TG_PREFIX[tier], symbol, wallets, _usd(px_usd), _liq(liq))
+    else:
+        line = "%s%s BUY %s · %.2f SOL%s · %s · %s" % (TG_PREFIX[tier], tag, symbol, sol, wallets, _usd(px_usd), _liq(liq))
+    badges = "; ".join(b["text"] for b in _badges(rug)) if side != "sell" else ""
+    return "%s\n%shttps://dexscreener.com/solana/%s\n%s" % (line, badges + "\n" if badges else "", mint, C.ALERT_DISCLAIMER)
+
+
+def wallets_within(buys, t, window=STRONG_WINDOW_S):
+    """(distinct tags, span s) of the first buys [(t, tag)] of one coin in the `window` seconds up to t."""
+    xs = [x for x in buys if t - window <= x[0] <= t]
+    return len({x[1] for x in xs}), (t - min(x[0] for x in xs)) if xs else 0.0
+
+
+# ---- Telegram: the filtered calls, instantly, when a bot is configured -----------------------------------------------------
 
 class Telegram:
     """Sends each call's text to one Telegram chat, at most one message every TG_EVERY s, from a queue on its own thread.
@@ -404,7 +464,7 @@ class FastPath:
     symbol(mint), landed(sig) -> True once the confirmed pipeline has parsed it, clock()."""
 
     def __init__(self, home, roles, rpc, post, prices, sol_usd, symbol, landed, log, clock=time.time, rugs=None,
-                 busy=None, consensus_n=CONSENSUS_N, tg=None):
+                 busy=None, consensus_n=CONSENSUS_N, tg=None, cant_sell=None):
         self.home = Path(home)
         self.calls_path, self.drops_path = self.home / CALLS, self.home / DROPS
         self.rpc, self.post, self.prices, self.sol_usd, self.symbol = rpc, post, prices, sol_usd, symbol
@@ -433,6 +493,13 @@ class FastPath:
         self.pending = {}                               # sig -> [call row] awaiting the confirmed pipeline
         self.q = queue.Queue()
         self.tg = tg                                    # tg(title, message): queue one Telegram message (Telegram), or None
+        self.cant_sell_fn = cant_sell                   # cant_sell(mint) -> reasons ([] clear, None unknown), or None
+        self.cs_cache = {}                              # mint -> (t, reasons) of known answers
+        self.tg_buys = {(r["tag"], r["mint"]) for r in rows if r["side"] == "buy" and r.get("tg")}   # their sells go too
+        self.coin_buys = {}                             # mint -> [(t, tag)] first buys (the STRONG wallet count)
+        for r in rows:
+            if r["side"] == "buy" and r.get("first_buy"):
+                self.coin_buys.setdefault(r["mint"], []).append((r.get("t_chain") or r["t_push"], r["tag"]))
         self.nows_path = self.home / NOWS
         self.consensus = Consensus(consensus_n, last={r["mint"]: r["t_chain"] for r in read_rows(self.nows_path)})
 
@@ -511,13 +578,30 @@ class FastPath:
         if follower and q.get("symbol"):
             sym = q["symbol"]
             title, msg = push_text(tag, s["side"], sym, mint, own, sol_usd, s["sol"], since, rug)
+        t_buy = s.get("ts") or t_push
+        n_w, span = 1, 0.0
+        if first:
+            lst = [x for x in self.coin_buys.get(mint, []) if t_buy - x[0] <= STRONG_WINDOW_S] + [(t_buy, tag)]
+            self.coin_buys[mint] = lst
+            if len(self.coin_buys) > 5000:              # memory: forget coins with no first buy inside the window
+                self.coin_buys = {m: v for m, v in self.coin_buys.items() if t_buy - v[-1][0] <= STRONG_WINDOW_S}
+            n_w, span = wallets_within(lst, t_buy)
+        tier, tg_msg = None, None
+        px_usd = own * sol_usd if sol_usd else q.get("px")
+        if self.tg and first and s["sol"] >= TG_MIN_SOL:
+            tier = tg_tier(n_w, tag, s["sol"], rug, q.get("liq"), lambda: self.cant_sell(mint))
+            tg_msg = tg_text(tier, tag, "buy", q.get("symbol") or sym, mint, s["sol"], px_usd, q.get("liq"), n_w, span,
+                             rug=rug)
+        elif self.tg and s["side"] == "sell" and (tag, mint) in self.tg_buys:
+            tier = "sell"
+            tg_msg = tg_text(None, tag, "sell", q.get("symbol") or sym, mint, s["sol"], px_usd, since=since)
         row = {"id": cid, "tag": tag, "arm": role["arm"], "wallet": wallet, "sig": sig, "mint": mint,
                "symbol": q.get("symbol") or sym, "side": s["side"], "sol": round(s["sol"], 9), "tokens": s["tokens"],
                "own_px_sol": own, "own_px_usd": own * sol_usd if sol_usd else None, "sol_usd": sol_usd,
                "px_push": q.get("px"), "t_px": q.get("t"), "pool": q.get("pool"),
                "t_chain": s.get("ts"), "t_seen": t_seen, "t_push": t_push, "src": s["src"], "push": status,
                "title": title, "buy_id": buy["id"] if buy else None, "since_buy_pct": since,
-               "creator_rugs": _counts(rug), "first_buy": first}
+               "creator_rugs": _counts(rug), "first_buy": first, "liq": q.get("liq"), "wallets_10m": n_w, "tg": tier}
         append_atomic(self.calls_path, row)
         if first:
             self.window.append(row)
@@ -526,8 +610,10 @@ class FastPath:
             self.open_buy[(tag, mint)] = row
         if not follower:
             self.pending.setdefault(sig, []).append(row)
-        if self.tg and (first or s["side"] == "sell"):  # Telegram: every first buy and every sell, as it is written
-            self.tg(title, msg)
+        if tg_msg:                                      # Telegram: filtered first buys and their sells (TG_MIN_SOL)
+            if s["side"] == "buy":
+                self.tg_buys.add((tag, mint))
+            self.tg(title, tg_msg)
         if first:
             members = self.consensus.add(mint, tag, s.get("ts") or t_push, row)
             if members:
@@ -555,7 +641,32 @@ class FastPath:
                "t_chain": members[-1][0], "span_s": members[-1][0] - members[0][0], "t": now, "push": status,
                "title": title}
         append_atomic(self.nows_path, rec)
+        if self.tg:                                     # every [COPY NOW] goes to Telegram, whatever the buy's size
+            rug = row.get("creator_rugs")
+            top = [m for m in members if m[1] in STRONG_TOP and ((m[2] or {}).get("sol") or 0) >= STRONG_TOP_SOL]
+            tier = tg_tier(len(members), top[0][1] if top else None, STRONG_TOP_SOL, rug, row.get("liq"),
+                           lambda: self.cant_sell(row["mint"]))
+            self.tg(title, tg_text(tier, None, "buy", row.get("symbol") or row["mint"][:6], row["mint"], 0,
+                                   row.get("px_push"), row.get("liq"), len(members), members[-1][0] - members[0][0],
+                                   rug=rug, now=True))
         return rec
+
+    def cant_sell(self, mint, now=None):
+        """Can't-sell reasons for a STRONG candidate ([] clear, None unknown), known answers kept CANT_SELL_TTL_S."""
+        now = self.clock() if now is None else now
+        hit = self.cs_cache.get(mint)
+        if hit and now - hit[0] < CANT_SELL_TTL_S:
+            return hit[1]
+        if not self.cant_sell_fn:
+            return None
+        try:
+            why = self.cant_sell_fn(mint)
+        except Exception as e:
+            self.log("fast cant-sell %s: %s" % (mint[:6], C.mask(e)))
+            return None
+        if why is not None:
+            self.cs_cache[mint] = (now, why)
+        return why
 
     # -- calls from the paper follower (works with the fast path paused or never started)
     def from_follower(self, tx, t_det):
