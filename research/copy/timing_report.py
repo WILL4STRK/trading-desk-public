@@ -76,7 +76,9 @@ class Web:
                     print("give up", url, e)
                     return None
                 time.sleep(10 * (i + 1))
-        f.write_text(json.dumps(v), encoding="utf-8")
+        tmp = f.with_suffix(".tmp")
+        tmp.write_text(json.dumps(v), encoding="utf-8")
+        tmp.replace(f)                                 # atomic: a killed run never leaves a torn cache file
         return v
 
 
