@@ -52,6 +52,7 @@ SAMPLE_S = 20.0                # every open position is read every 20 s
 DEX_PER_MIN = 10               # at most 10 DexScreener calls a minute, in all
 LOOKS = (100, 200, 300, 400)   # 24.E: at most 4 formal looks
 BOOT, SEED = 10000, 24
+BOOT_Q = 0.025 / 4             # 24.1: the 0.625th percentile, alpha 0.025 split over the 4 looks (as C1, 19.D)
 FILTERS = ("age", "no_seller", "no_rug", "can_sell", "liquidity")
 LINES = ("cf1", "unfiltered", "age_only")
 SIGNALS, CLOSES, STATE, TG_ON = "signals.jsonl", "closes.jsonl", "state.json", "telegram.on"
@@ -91,6 +92,7 @@ def dex_read(mints, http=C.http_json, clock=time.time):
 
 
 def usable(q):
+    """24.1: a read with a price but no liquidity figure is no price (no entry read; a missing sample)."""
     return bool(q and q.get("px") and q.get("liq"))
 
 
@@ -405,8 +407,8 @@ def summary(signals, closes):
     return out
 
 
-def bootstrap_lo(cf1, base, n=BOOT, seed=SEED, q=0.025):
-    """The q quantile of mean(cf1) - mean(base) over whole-coin resamples (24.E item 5). A draw with no CF1 trade counts
+def bootstrap_lo(cf1, base, n=BOOT, seed=SEED, q=BOOT_Q):
+    """The q quantile of mean(cf1) - mean(base) over whole-coin resamples (24.E item 5, 24.1). A draw with no CF1 trade counts
     as -inf (never a pass)."""
     by = {}
     for x in base:
@@ -454,7 +456,7 @@ def look(home, n, closes=None, signals=None):
               "slices_3_of_4": s["slices_pos"] >= 3,
               "beats_unfiltered_lo_above_0": lo > 0}
     rec = {"look": n, "t": time.time(), "t_last_entry": t_last, "cf1": s, "unfiltered": a, "age_only": stats(age),
-           "gain_lo_2_5": None if lo == float("-inf") else round(lo, 4), "checks": checks, "pass": all(checks.values()),
+           "gain_lo_q": BOOT_Q, "gain_lo": None if lo == float("-inf") else round(lo, 4), "checks": checks, "pass": all(checks.values()),
            "final": n == LOOKS[-1]}
     with open(path, "x", encoding="utf-8") as f:          # "x": a second run cannot overwrite the first
         json.dump(rec, f, indent=1)

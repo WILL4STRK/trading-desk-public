@@ -255,6 +255,13 @@ class Filters(Base):
         s = self.enter(m)
         self.assertEqual(s["filters"]["age"], {"pass": False, "age_s": None})
 
+    def test_a_price_without_liquidity_is_no_price(self):
+        m = mint(17)
+        self.consensus(m)
+        self.web.dex[m] = (1.0, None, self.clk.t - 7200)           # 24.1
+        self.run_for(70)
+        self.assertEqual([r["status"] for r in F.read_rows(self.home / CF.SIGNALS)], ["no_price"])
+
     def test_no_price_for_60s_means_no_entry_in_any_line(self):
         m = mint(15)
         self.consensus(m)
@@ -333,7 +340,7 @@ class Exits(Base):
     def test_no_price_for_10_minutes_is_dead(self):
         m = mint(1)
         self.opened(m)
-        self.web.dex[m] = None
+        self.web.dex[m] = (1.0, None, 0)                           # a price with no liquidity is no price (24.1)
         self.run_for(590)
         self.assertEqual(self.closes(), [])
         self.run_for(30)
@@ -476,6 +483,14 @@ class Frozen(unittest.TestCase):
                                                                                               0.30, 3600.0))
         self.assertEqual((CF.DELAY_S, CF.SAMPLE_S, CF.DEX_PER_MIN, CF.LOOKS, CF.SEED), (3.0, 20.0, 10, (100, 200, 300, 400), 24))
         self.assertEqual(C.COST_SIDE, 0.0175)
+        self.assertEqual(CF.BOOT_Q, 0.00625)                       # 24.1: alpha / 4
+        self.assertEqual(CF.bootstrap_lo.__defaults__[-1], 0.00625)
+
+    def test_the_bound_is_the_0_625th_percentile(self):
+        a = [{"mint": "m%d" % i, "net": float(i % 9)} for i in range(60)]
+        b = [{"mint": "m%d" % i, "net": float(i % 4)} for i in range(120)]
+        lo, lo25 = CF.bootstrap_lo(a, b, n=1600), CF.bootstrap_lo(a, b, n=1600, q=0.025)
+        self.assertLess(lo, lo25)                                  # stricter than the 2.5th
 
     def test_no_helius_and_no_write_outside_its_folder(self):
         src = (Path(CF.__file__)).read_text(encoding="utf-8")
