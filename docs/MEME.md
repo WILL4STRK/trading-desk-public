@@ -1067,6 +1067,30 @@ Every one of these swaps was first seen more than 120 s after its block, so unde
 
 Nothing in sections 19 to 19.7 changes.
 
+### 19.9 Telegram filter and tiers, 2026-12-01 (alerts only; no rule, fill or delay change)
+
+**Filter.** Telegram gets only: first buys where the wallet spent at least **1 SOL**, the sells of positions whose buy was sent, and
+every `[COPY NOW]`. Every call is still written to `calls.jsonl`, so the Terminal still shows every call.
+
+**Tiers** (the first characters of each message):
+- 🔴 STRONG: 3 or more distinct C1 wallets first-bought the coin within 10 minutes, or one of C1-01 to C1-05 bought 2 SOL or more. The
+  coin must also have no rug badge, liquidity of at least $20k (DexScreener, at the call), and no can't-sell reason (19.B's check:
+  the paper engine's cached answer, read only, else the fast path's own; an unknown answer is not STRONG).
+- 🟡 normal: passes the 1 SOL filter but is not STRONG.
+- 🟡 ⚠️: the creator has rug history (it is never 🔴).
+- Sells: 🟢 in profit since the buy call, ⚪ not.
+
+Each call line now also records `liq`, `wallets_10m` and `tg` (the tier sent, or null). The paper engine reads none of them; its files
+stay byte for byte the same (tested).
+
+**Replay, 2026-11-30 15:13 to 2026-12-01 15:13 UTC** (includes the 19.8 outage). With the 1 SOL minimum: 118 messages (34 buys, 65 sells,
+19 `[COPY NOW]`), an average of 4.9 an hour and 60 in the busiest hour. The average is under 30, so the minimum stays 1 SOL. At 2 SOL it
+would have been 65 (2.7 an hour, 32 at most). Before the liquidity gate, 5 buys met every STRONG condition (2 on 11-30, 3 on 12-01).
+Liquidity was not recorded at the call. Read afterwards, none of the 1 SOL coins had $20k of liquidity, and 24 of 32 had no
+DexScreener liquidity at all. The real rate of 🔴 will only be known from the `liq` the calls now record.
+
+Nothing in sections 19 to 19.8 changes.
+
 ## 20. C2: a deep scan for consistently profitable Solana wallets, two windows against luck (pre-registered 2026-11-24, before any C2 code or data)
 
 **Why.** C1 (section 19) picks wallets from about two days of desk data. C2 is the bigger successor: it looks for wallets whose own

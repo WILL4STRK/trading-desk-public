@@ -639,13 +639,22 @@ def start_fast(home, h, roles, eng, log, stream=True):
             raise RuntimeError("no fast-path Helius while the stream is off")
         symbol = lambda m: None
     tg = F.Telegram.load(log)                          # None unless C:\Trading\secrets\telegram.json exists
+    own_check = make_check(fh) if fh else (lambda m: None)
+
+    def cant_sell(mint):
+        """For a STRONG candidate only: the paper engine's cached answer, read and never written; else the fast path's
+        own check (its Helius pacer, never while the follower is rate-limited)."""
+        c = eng.state["mint_checks"].get(mint)
+        if c and c.get("why") is not None:
+            return list(c["why"])
+        return None if busy() else own_check(mint)
     fast = F.FastPath(home, roles, rpc, post, dex_prices, cached_sol_usd, symbol,
-                      lambda sig: sig in eng.state["seen"], log, rugs=rugs, busy=busy, tg=tg)
+                      lambda sig: sig in eng.state["seen"], log, rugs=rugs, busy=busy, tg=tg, cant_sell=cant_sell)
     stop = threading.Event()
     threading.Thread(target=fast.worker, args=(stop,), daemon=True).start()
     if tg:
         threading.Thread(target=tg.worker, args=(stop,), daemon=True).start()
-        log("telegram: every call, at most 1 message a second")
+        log("telegram: first buys of %g SOL+, their sells and [COPY NOW], at most 1 message a second" % F.TG_MIN_SOL)
     st = None
     if stream:
         st = F.FastStream(fh.wss, fast, log)

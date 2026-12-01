@@ -8,7 +8,7 @@ from unittest import mock
 
 from research.copy import common as C
 from research.copy import fastpath as FP
-from tests.test_copy_fastpath import Digest, PaperUnchanged, coin
+from tests.test_copy_fastpath import Digest, PaperUnchanged, coin, note, trade_log
 
 
 class CopyNow(Digest):
@@ -120,7 +120,7 @@ class TelegramChannel(Digest):
         self.buy(fp, 0, a, 2)                                        # a second buy of the same coin: not sent
         self.buy(fp, 0, a, 3, buy=False)                             # sell
         self.assertEqual(len(got), 2)
-        self.assertTrue(got[0].startswith("[COPY] C1-01 BUY "))      # the call's own text, as the old per-call push
+        self.assertTrue(got[0].startswith("🟡 C1-01 BUY "))          # the tiered line (TelegramTiers)
         self.assertIn(" SELL ", got[1].split("\n")[0])
         self.assertIn("https://dexscreener.com/solana/" + a, got[0])
 
@@ -176,7 +176,104 @@ class PaperUnchangedWithInstantAlerts(PaperUnchanged):
             self.assertEqual(set(plain), {"events.jsonl", "fills.jsonl", "closes.jsonl", "state.json"})
             self.assertEqual(plain, inst)                             # fills, closes, events, state.json byte for byte
             self.assertEqual(len(FP.read_rows(b / FP.NOWS)), 1)       # it did fire
-            self.assertEqual(len(msgs), 2)                            # the buy and the sell went to Telegram
+            self.assertEqual(len(msgs), 3)                            # the buy, the [COPY NOW] and the sell went to Telegram
         finally:
             shutil.rmtree(a, ignore_errors=True)
             shutil.rmtree(b, ignore_errors=True)
+
+
+class TelegramTiers(Digest):
+    """Telegram gets first buys of 1 SOL or more, their sells and every [COPY NOW]; each line starts with its tier."""
+
+    def make(self, n_wallets, liq=25000.0, cant=None, rug=None):
+        fp = self.make_c1(n_wallets)
+        self.got, self.asked = [], []
+        fp.tg = lambda title, msg: self.got.append(msg)
+        prices = fp.prices
+        fp.prices = lambda ms: {m: dict(v, liq=liq) for m, v in prices(ms).items()}
+
+        def cs(m):
+            self.asked.append(m)
+            return [] if cant is None else cant
+        fp.cant_sell_fn = cs
+        fp.rugs = (lambda m, cache: rug) if rug else None
+        return fp
+
+    def trade(self, fp, wallet_i, mint, k, sol, buy=True):
+        w = self.w[wallet_i]
+        return fp.on_notification(w, note("%02d" % k + "7" * 85, [trade_log(mint, w, int(sol * 10**9), 10**12, buy, int(self.clk()))]), self.clk())
+
+    def line(self, i):
+        return self.got[i].split("\n")[0]
+
+    def test_small_buys_and_their_sells_are_skipped_but_still_written(self):
+        fp = self.make(1)
+        a, b = coin(11), coin(12)
+        self.trade(fp, 0, a, 1, 0.5)
+        self.trade(fp, 0, a, 2, 0.5, buy=False)
+        self.assertEqual(self.got, [])
+        self.assertEqual([r["tg"] for r in FP.read_rows(self.dir / FP.CALLS)], [None, None])   # the Terminal has both
+        self.trade(fp, 0, b, 3, 1.0)
+        self.assertEqual(self.line(0), "🟡 C1-01 BUY S%s · 1.00 SOL · $0.0002000 · liq $25k" % b[:3])
+        self.assertEqual(self.got[0].split("\n")[1], "https://dexscreener.com/solana/" + b)
+        self.assertEqual(self.asked, [])                             # not a STRONG candidate: no can't-sell check
+
+    def test_sells_green_in_profit_white_at_a_loss_and_a_restart_keeps_them(self):
+        fp = self.make(1)
+        a, b = coin(13), coin(14)
+        self.trade(fp, 0, a, 1, 1.0)
+        self.trade(fp, 0, b, 2, 1.0)
+        self.trade(fp, 0, a, 3, 1.5, buy=False)                      # 1.5x the buy's own price
+        self.assertEqual(self.line(2), "🟢 C1-01 SELL S%s · 1.50 SOL · +50%% since call · $0.0003000" % a[:3])
+        fp2 = self.make(1)                                           # a restart: b's buy was sent, so its sell goes
+        self.trade(fp2, 0, b, 4, 0.5, buy=False)
+        self.assertEqual(self.line(0), "⚪ C1-01 SELL S%s · 0.50 SOL · -50%% since call · $0.00010000" % b[:3])
+
+    def test_strong_three_wallets_in_ten_minutes(self):
+        fp = self.make(3)
+        a = coin(15)
+        self.trade(fp, 0, a, 1, 1.0)
+        self.clk.t += 120
+        self.trade(fp, 1, a, 2, 1.0)
+        self.clk.t += 240
+        self.trade(fp, 2, a, 3, 1.2)
+        self.assertEqual([self.line(i)[:1] for i in range(3)], ["🟡", "🟡", "🔴"])
+        self.assertEqual(self.line(2), "🔴 STRONG · C1-03 BUY S%s · 1.20 SOL · 3 wallets in 6 min · $0.0002400 · liq $25k" % a[:3])
+        self.assertEqual(self.asked, [a])
+
+    def test_strong_a_top_five_wallet_with_two_sol(self):
+        fp = self.make(6)
+        a, b = coin(16), coin(17)
+        self.trade(fp, 4, a, 1, 2.0)                                 # C1-05
+        self.trade(fp, 5, b, 2, 3.0)                                 # C1-06: not top 5
+        self.assertTrue(self.line(0).startswith("🔴 STRONG · C1-05 BUY "))
+        self.assertTrue(self.line(1).startswith("🟡 C1-06 BUY "))
+
+    def test_strong_needs_liquidity_a_clear_cant_sell_check_and_no_rug(self):
+        k = 0
+        for kw, start in (({"liq": 19000.0}, "🟡 C1-01"), ({"cant": ["honeypot (RugCheck)"]}, "🟡 C1-01"),
+                          ({"cant": None}, "🔴 STRONG"), ({"rug": {"pulled": 1, "crash": 0, "rugcheck": 0}}, "🟡 ⚠️ C1-01")):
+            fp = self.make(1, **kw)
+            if "cant" in kw and kw["cant"] is None:
+                fp.cant_sell_fn = lambda m: None                     # unknown: not STRONG
+                start = "🟡 C1-01"
+            k += 1
+            self.trade(fp, 0, coin(18 + k), k, 2.5)
+            self.assertTrue(self.line(0).startswith(start), (kw, self.line(0)))
+            if "rug" in kw:
+                self.assertIn("pulled liquidity", self.got[0].split("\n")[1])
+
+    def test_copy_now_goes_to_telegram_whatever_the_size(self):
+        fp = self.make(3)
+        fp.consensus = FP.Consensus(3, last=fp.consensus.last)
+        a = coin(30)
+        for i in range(3):
+            self.trade(fp, i, a, i + 1, 0.3)
+            self.clk.t += 60
+        self.assertEqual(len(self.got), 1)                           # only the [COPY NOW]: each buy was under 1 SOL
+        self.assertEqual(self.line(0), "🔴 STRONG · [COPY NOW] S%s · 3 wallets in 2 min · $0.0002000 · liq $25k" % a[:3])
+
+    def test_the_settings(self):
+        self.assertEqual((FP.TG_MIN_SOL, FP.STRONG_WALLETS, FP.STRONG_WINDOW_S, FP.STRONG_TOP_SOL, FP.STRONG_MIN_LIQ),
+                         (1.0, 3, 600.0, 2.0, 20000.0))
+        self.assertEqual(FP.STRONG_TOP, ("C1-01", "C1-02", "C1-03", "C1-04", "C1-05"))
