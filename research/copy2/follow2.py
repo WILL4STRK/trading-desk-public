@@ -41,7 +41,7 @@ def run(home=HOME):
         with open(logf, "a", encoding="utf-8") as f:
             f.write("%s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()), C.mask(msg)))
     roles, fz = load_roles()
-    h = C.Helius(C.load_key(), rps=8)
+    h = C.research_helius(8)                      # never the C1 follower's key; stops on its 429s
     eng = F.Engine(home, roles, F.dex_prices, F.make_check(h), alerter=None)
     old = eng.state.setdefault("frozen", {}).get("C2")
     if old and old["sha256"] != fz["sha256"]:

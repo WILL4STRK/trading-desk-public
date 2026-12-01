@@ -702,8 +702,7 @@ def main(argv=None):
     ap.add_argument("what", choices=["c1", "kol"])
     ap.add_argument("--input", default=str(C.HOME / "input" / "discoveries.jsonl"))
     a = ap.parse_args(argv)
-    key = C.load_key()
-    h = C.Helius(key, rps=8, cap=CREDIT_CAP_C1 if a.what == "c1" else CREDIT_CAP_KOL)
+    h = C.research_helius(8, cap=CREDIT_CAP_C1 if a.what == "c1" else CREDIT_CAP_KOL)   # never the follower's key
     fx = Fetch(h, C.HOME / "cache")
     if a.what == "c1":
         _, rep = run_c1(fx, Path(a.input))

@@ -1,6 +1,7 @@
 """Rule P11, attention, and its controls (docs/MEME.md section 22; desk/memeattention.py and its hooks in desk/meme.py).
 No network: Helius is a fake POST."""
 import json
+import tempfile
 from pathlib import Path
 from unittest import mock
 
@@ -187,6 +188,9 @@ class Forward(DeskCase):
     def setUp(self):
         super().setUp()
         S.save({"meme_policy": "calm_aged", "meme_attention": True})
+        p = mock.patch.object(AT, "FOLLOWER_CALLS", Path(tempfile.mkdtemp()) / "helius-calls.jsonl")   # no follower 429s
+        p.start()
+        self.addCleanup(p.stop)
         self.api = FakeAPI()
         p = FakeAPI.pair(SOL, POOL, 1.0, 100000.0, dex="pumpswap")
         p["boosts"] = {"active": 10}

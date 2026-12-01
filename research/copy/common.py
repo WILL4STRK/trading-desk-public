@@ -28,7 +28,9 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 HOME = Path(os.environ.get("COPY_HOME", r"C:\Trading\research\copy"))
 SECRETS = Path(os.environ.get("COPY_SECRETS", r"C:\Trading\secrets"))
-KEY_FILE = SECRETS / "helius.key"
+KEY_FILE = SECRETS / "helius.key"                    # the live C1 follower's key: nothing else uses it while it runs
+RESEARCH_KEY_FILE = SECRETS / "helius-research.key"  # every other Helius user (discovery, scans, counts, the desk)
+FOLLOWER_CALLS = HOME / "helius-calls.jsonl"         # the follower's Helius call log; its 429s are here, not in follow.log
 KOL_MAP = SECRETS / "kol-map.json"
 DESK_SETTINGS = Path(os.environ.get("COPY_DESK_SETTINGS", r"C:\Users\Willr\trading-desk\data\settings.json"))
 
@@ -353,6 +355,53 @@ class Helius:
 
 class CreditCap(RuntimeError):
     pass
+
+
+class FollowerBusy(CreditCap):
+    """The live follower logged a Helius 429: a research caller stops (handled like reaching its credit cap)."""
+
+
+def follower_429_since(t, path=None):
+    """True if the follower's call log has a 429 at or after time t (the last 200 kB are read)."""
+    p = Path(path or FOLLOWER_CALLS)
+    try:
+        with open(p, "rb") as f:
+            cut = max(0, p.stat().st_size - 200000)
+            f.seek(cut)
+            lines = f.read().splitlines()[1 if cut else 0:]   # a cut first line is partial
+    except OSError:
+        return False
+    for ln in reversed(lines):
+        try:
+            r = json.loads(ln)
+        except ValueError:
+            continue
+        if not isinstance(r, dict) or not isinstance(r.get("t"), (int, float)):
+            continue
+        if r["t"] < t:
+            return False                                      # the log is in time order: nothing newer below
+        if "429" in str(r.get("status")):
+            return True
+    return False
+
+
+def research_helius(rps, cap=None, since=None, path=None, every=5.0):
+    """A Helius client on the research key that raises FollowerBusy before any call once the live follower has logged a
+    429 at or after `since` (default: now), checked at most every `every` seconds."""
+    h = Helius(load_key(path or RESEARCH_KEY_FILE), rps=rps, cap=cap)
+    since = time.time() if since is None else since
+    state = {"at": -1e18}
+    inner = h.rpc
+
+    def rpc(method, params, tries=4):
+        now = time.time()
+        if now - state["at"] >= every:
+            state["at"] = now
+            if follower_429_since(since):
+                raise FollowerBusy("stopped: the C1 follower logged a Helius 429 (helius-calls.jsonl)")
+        return inner(method, params, tries)
+    h.rpc = rpc
+    return h
 
 
 # ---- transaction parsing ---------------------------------------------------------------------------------------------------
