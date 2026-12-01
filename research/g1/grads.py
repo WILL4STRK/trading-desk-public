@@ -134,14 +134,16 @@ def watch(out, hours, rpc=None, clock=time.time, sleep=time.sleep):
 
 
 def first_listed(discoveries_path):
-    """mint -> the desk's first discoveries.jsonl time (any feed), Solana only. Read only."""
+    """mint -> the desk's first discoveries.jsonl time (any feed), Solana only. Read only, through the desk's share-safe
+    reader (a handle that shares delete, closed at once), never open() on the live file."""
+    from desk.memeseasons import read_shared
     first = {}
-    with open(discoveries_path, encoding="utf-8") as f:
-        for ln in f:
-            try:
-                r = json.loads(ln)
-            except ValueError:
-                continue
+    for ln in read_shared(discoveries_path).decode("utf-8", errors="replace").splitlines():
+        try:
+            r = json.loads(ln)
+        except ValueError:
+            continue
+        if isinstance(r, dict):
             k = r.get("key") or ""
             if k.startswith("solana:") and isinstance(r.get("ts"), (int, float)):
                 m = k.split(":", 1)[1]

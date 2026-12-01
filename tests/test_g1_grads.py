@@ -67,6 +67,22 @@ class Watch(unittest.TestCase):
         self.assertEqual([u for m, _, u in seen if m == "getSignaturesForAddress"][1:3], ["old", "s3"])
 
 
+class FirstListed(unittest.TestCase):
+    def test_earliest_solana_row_through_read_shared(self):
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+        p = d / "discoveries.jsonl"
+        rows = [{"key": "solana:a", "ts": 50.0}, {"key": "solana:a", "ts": 20.0}, {"key": "bsc:0xb", "ts": 1.0},
+                {"key": "solana:c", "ts": "bad"}]
+        p.write_text("\n".join(json.dumps(r) for r in rows) + "\n{torn", encoding="utf-8")
+        from unittest import mock
+        import desk.memeseasons as MS
+        with mock.patch.object(MS, "read_shared", wraps=MS.read_shared) as rs:
+            self.assertEqual(G.first_listed(p), {"a": 20.0})
+        rs.assert_called_once()
+        p.unlink()                                     # raises on Windows if a handle were left open
+
+
 class Report(unittest.TestCase):
     def test_before_after_never(self):
         g = [{"mint": "a", "t_chain": 3600}, {"mint": "b", "t_chain": 3700}, {"mint": "c", "t_chain": 7300}]
