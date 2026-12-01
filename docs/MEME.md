@@ -1092,6 +1092,73 @@ Liquidity was not recorded at the call. Read afterwards, none of those 5 coins h
 
 Nothing in sections 19 to 19.8 changes.
 
+### 19.10 Follower loop pace: DexScreener re-asks and state saves at most once a second, 2026-12-01 (written before the code)
+
+**What changes.** These are infrastructure changes in `research/copy/follow.py`; the code follows this note in a separate commit.
+- **Fill price re-asks.** A copy waiting for its price sample (19.B: the first DexScreener sample at least 3 s after `t_det`)
+  asks DexScreener **at most once a second**.
+- **State saves.** `state.json` (about 2.85 MB) is saved at most once a second, and always on exit.
+
+**Why.** The main loop did both after *every* stream notification, including the non-swaps it skips without a Helius read.
+- On 2026-12-01, copy FFW2CC waited for a price from 18:06:20 to 18:07:08 UTC. During that wait the loop ran about 17 times a
+  second (about 15.5 ms per save), 585 non-swap notifications queued ahead of real swaps, and C1 detection lag reached 32.5 s.
+- That lag made the fast path's guard pause it at 18:07:10 (p90 26.7 s over 55 detections).
+
+**Effect on the fill rule.**
+- 19.B says "a sample every 5 s". The code sampled faster than that: on every loop pass, which means at least once a second when idle
+  and up to about 17 a second in a burst.
+- After this change a waiting copy is sampled at most once a second. That is still faster than the 5 s in 19.B.
+- A fill's sample can come up to 1 s later than under the old code. The 3 s minimum and the 120 s cancel window are unchanged.
+- No number in 19.B changes.
+
+**No outcome was looked at for this change.**
+- It comes from the loop-throughput measurement above and the 19.11 incident.
+- No fill price, net result, close or P&L was read to choose it, and its effect on outcomes was not estimated.
+- For the record: C1's closes and fills were read for a descriptive P&L chart earlier on 2026-12-01, before this change was proposed.
+- For 19.11, only the count and `delay` field of the 4 fills detected 18:51–19:58 UTC were read, not their prices or results.
+
+Nothing in sections 19 to 19.9 changes.
+
+### 19.11 Follower slowdown, 2026-12-01 18:51 to 19:58 UTC (no rule change; the missed swaps stay missed)
+
+**What happened.**
+- The follower (pinned at `d056bff`, started 17:50:48 UTC) stayed up, and its heartbeat and watchdog stayed OK.
+- From about 18:51 UTC it fell behind:
+  - Its detection lag grew by about one second each second.
+  - It worked through chain time 18:51:01 to 18:54:02 in strict slot order between 18:51 and 19:48.
+  - Then it caught up between 19:50 and 19:58.
+- Its own Helius client made about 16,000 successful reads in that time (state `credits` 963 at 18:44, 16,985 at 19:59; it was about
+  1,000 an hour before). That is about 4 reads a second while advancing about 3 minutes of chain time.
+- Lag was back to about 1 s from 20:00.
+
+**Missed swaps.** Every swap detected in this span was more than 120 s late, so under 19.1 item 8 it is **missed**: no copy was filled,
+and none ever will be.
+
+| Arm | Missed (detected 18:51 to 19:59 UTC) |
+|---|---|
+| C1 | **356** |
+| Random control | **411** |
+| Total | **767** (the follower's `missed` count went from 4,145 to 4,912) |
+
+The missed rule already handles this. Both arms lost the same span, so the comparison in 19.C keeps its like-for-like clock.
+
+**Cause, as far as the logs show.**
+- The follower's main loop is one consumer of an unbounded queue. Each notification whose logs show a token program costs one
+  `getTransaction` at the follower's adaptive pace (5/s, halved on any 429, at most 6/s).
+- At about 18:51 the number of such notifications rose far above what that pace could read, so a queue built in slot order.
+- The fast path shared the same Helius account and read about 1 transaction a second:
+  - It had no non-swap filter, so 3,357 of its 3,467 reads in 17:50–18:50 found no token change.
+  - It kept reading the queue it already held after its pause at 18:07:10.
+  - It skipped 38 notifications as "Helius busy" at 18:51:30, which means a 429 on that account within the previous 60 s.
+- Those reads and 429s cut the follower's pace on a shared account. The fast path's own reads are not in the follower's `credits`.
+- **Not known:** what raised the notification rate at 18:51, and how many 429s there were. The Helius call log records only the first
+  hour after a start, and that hour ended at 18:50:48. From the code change after this note on, 429s and errors are always logged.
+- **Loop overhead was not the cause here.** The per-pass DexScreener re-ask (19.10) applies only while a copy waits for a price. In this
+  span one copy waited (up to 120 s, then cancelled) and four filled, so it explains at most about 2 minutes. The state save caps the
+  loop near 60 passes a second, far above the 4 reads a second that bound it.
+
+Nothing in sections 19 to 19.10 changes.
+
 ## 20. C2: a deep scan for consistently profitable Solana wallets, two windows against luck (pre-registered 2026-11-24, before any C2 code or data)
 
 **Why.** C1 (section 19) picks wallets from about two days of desk data. C2 is the bigger successor: it looks for wallets whose own
