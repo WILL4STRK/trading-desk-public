@@ -638,10 +638,14 @@ def start_fast(home, h, roles, eng, log, stream=True):
         def rpc(method, params):
             raise RuntimeError("no fast-path Helius while the stream is off")
         symbol = lambda m: None
+    tg = F.Telegram.load(log)                          # None unless C:\Trading\secrets\telegram.json exists
     fast = F.FastPath(home, roles, rpc, post, dex_prices, cached_sol_usd, symbol,
-                      lambda sig: sig in eng.state["seen"], log, rugs=rugs, busy=busy)
+                      lambda sig: sig in eng.state["seen"], log, rugs=rugs, busy=busy, tg=tg)
     stop = threading.Event()
     threading.Thread(target=fast.worker, args=(stop,), daemon=True).start()
+    if tg:
+        threading.Thread(target=tg.worker, args=(stop,), daemon=True).start()
+        log("telegram: every call, at most 1 message a second")
     st = None
     if stream:
         st = F.FastStream(fh.wss, fast, log)

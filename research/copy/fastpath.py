@@ -22,6 +22,11 @@ Flow, per followed C1 wallet (the alert arms of 19.B; never the random controls)
 calls.jsonl is append-only and atomic: each append writes the old bytes unchanged plus one line to a temp file, fsyncs it
 and swaps it in with os.replace (retried while a reader holds the file), so a reader never sees half a line. One line per
 BUY or SELL call; a SELL names its BUY's id. It is separate from the paper logs. At most ALERT_CAP pushes an hour (19.B).
+
+Instant pushes (display and alerts only): when CONSENSUS_N distinct C1 wallets have first-bought one coin within
+CONSENSUS_WINDOW_S, a "[COPY NOW]" ntfy push goes out at once (one per coin per 24 h, logged in now-pushes.jsonl); the
+15-minute digest stays as the summary. With C:\\Trading\\secrets\\telegram.json present, every first buy and every sell is
+also sent to Telegram, in the call's own text, at most one message a second.
 """
 import base64
 import json
@@ -61,6 +66,14 @@ PING_EVERY = 30.0
 CALLS = "calls.jsonl"
 DROPS = "call-drops.jsonl"
 ALERT_ARMS = ("C1",)
+CONSENSUS_N = 6                # a [COPY NOW] push when this many distinct C1 wallets first-buy one coin: the smallest N whose
+                               # busiest hour on the 2026-11-30 replay had at most 6 pushes (2, 3, 4, 5: 45, 27, 14, 9)
+CONSENSUS_WINDOW_S = 600.0     # ... within 10 minutes of each other (chain time)
+CONSENSUS_QUIET_S = 86400.0    # at most one [COPY NOW] push per coin per 24 h
+NOWS = "now-pushes.jsonl"      # one line per [COPY NOW] push (sent, capped or blocked)
+TELEGRAM_FILE = C.SECRETS / "telegram.json"   # {"token": ..., "chat_id": ...}; absent = no Telegram
+TG_EVERY = 1.0                 # at most one Telegram message a second
+TG_QUEUE_MAX = 2000            # messages waiting beyond this are dropped (and counted)
 _lock = threading.Lock()
 
 
@@ -198,6 +211,135 @@ def push_text(tag, side, symbol, mint, own_sol_px, sol_usd, sol, since_buy=None,
     return title, "%s\n%s%s\n%s" % (title, warn, "\n".join(links), C.ALERT_DISCLAIMER)
 
 
+# ---- consensus: several C1 wallets first-buying one coin --------------------------------------------------------------------
+
+class Consensus:
+    """Fires once when `n` distinct tags first-buy one mint within `window` seconds (chain time) of each other, then stays
+    quiet on that mint for `quiet` seconds. last: {mint: t} of earlier pushes (from now-pushes.jsonl after a restart)."""
+
+    def __init__(self, n, window=CONSENSUS_WINDOW_S, quiet=CONSENSUS_QUIET_S, last=None):
+        self.n, self.window, self.quiet = n, window, quiet
+        self.last = dict(last or {})
+        self.buys = {}                                  # mint -> [(t, tag, row)] within `window` of the newest
+
+    def add(self, mint, tag, t, row=None):
+        """Returns the members [(t, tag, row)], one per tag and oldest first, when this buy completes a group; else None."""
+        if t - self.last.get(mint, -1e18) < self.quiet:
+            return None
+        lst = sorted([x for x in self.buys.get(mint, []) if abs(t - x[0]) <= self.window] + [(t, tag, row)],
+                     key=lambda x: x[0])
+        self.buys[mint] = lst
+        for a in lst:                                   # every window that starts at a buy and holds this one
+            if not a[0] <= t <= a[0] + self.window:
+                continue
+            members, tags = [], set()
+            for x in lst:
+                if a[0] <= x[0] <= a[0] + self.window and x[1] not in tags:
+                    tags.add(x[1])
+                    members.append(x)
+            if len(tags) >= self.n:
+                self.last[mint] = t
+                self.buys.pop(mint, None)
+                return members
+        if len(self.buys) > 5000:                       # memory: forget mints with no buy inside the window
+            self.buys = {m: v for m, v in self.buys.items() if t - v[-1][0] <= self.window}
+        return None
+
+
+def replay_consensus(first_buys, n, window=CONSENSUS_WINDOW_S, quiet=CONSENSUS_QUIET_S):
+    """[(t, mint, members)] the consensus push would have sent for these first buys [(t, mint, tag)], in time order."""
+    c, out = Consensus(n, window, quiet), []
+    for t, mint, tag in sorted(first_buys, key=lambda x: x[0]):
+        m = c.add(mint, tag, t)
+        if m:
+            out.append((t, mint, m))
+    return out
+
+
+def now_text(members, symbol, mint, now_usd, rugs=None):
+    """(title, message) of a [COPY NOW] push: "SYMBOL · N wallets in X min · first at $a · now $b (+y%)", rug badges,
+    the DexScreener link. members: [(t, tag, row)] oldest first; first price = the oldest member's own price."""
+    first_usd = (members[0][2] or {}).get("own_px_usd")
+    span = max(1, int(round((members[-1][0] - members[0][0]) / 60.0)))
+    chg = " (%+.0f%%)" % ((now_usd / first_usd - 1) * 100) if now_usd and first_usd else ""
+    title = "[COPY NOW] %s · %d wallets in %d min · first at %s · now %s%s" % (
+        symbol, len(members), span, ("$" + _num(first_usd)) if first_usd else "?", ("$" + _num(now_usd)) if now_usd else "?", chg)
+    badges = "; ".join(b["text"] for b in _badges(rugs))
+    return title, "%s\n%s%s\n%s" % (title, badges + "\n" if badges else "", "https://dexscreener.com/solana/%s" % mint,
+                                   C.ALERT_DISCLAIMER)
+
+
+# ---- Telegram: every call, instantly, when a bot is configured -------------------------------------------------------------
+
+class Telegram:
+    """Sends each call's text to one Telegram chat, at most one message every TG_EVERY s, from a queue on its own thread.
+    The token is kept only in the URL and in common's mask list, so no log line or error ever shows it."""
+
+    def __init__(self, token, chat_id, log, http=C.http_json, clock=time.time, sleep=time.sleep, every=TG_EVERY,
+                 maxq=TG_QUEUE_MAX):
+        C._KEYS.add(token)
+        self.url = "https://api.telegram.org/bot%s/sendMessage" % token
+        self.chat_id, self.log, self.http, self.clock, self.sleep, self.every = chat_id, log, http, clock, sleep, every
+        self.q = queue.Queue(maxsize=maxq)
+        self.next_at = 0.0
+        self.sent = self.failed = self.dropped = 0
+
+    @classmethod
+    def load(cls, log, path=None, **kw):
+        """A Telegram sender when the file exists and holds a token and chat_id, else None (nothing is sent)."""
+        p = Path(path or TELEGRAM_FILE)
+        if not p.exists():
+            return None
+        try:
+            v = json.loads(p.read_text(encoding="utf-8"))
+            token, chat = str(v["token"]).strip(), v["chat_id"]
+            if not token:
+                raise ValueError("empty token")
+        except Exception as e:
+            log("telegram: %s is unreadable (%s); off" % (p.name, type(e).__name__))   # never the file's text
+            return None
+        return cls(token, chat, log, **kw)
+
+    def __call__(self, title, message):
+        """Queue one message; never blocks the call path."""
+        try:
+            self.q.put_nowait(message)
+        except queue.Full:
+            self.dropped += 1
+            if self.dropped % 100 == 1:
+                self.log("telegram: queue full, %d dropped so far" % self.dropped)
+
+    def send_one(self, text, tries=3):
+        for _ in range(tries):
+            wait = self.next_at - self.clock()
+            if wait > 0:
+                self.sleep(wait)
+            self.next_at = self.clock() + self.every
+            try:
+                self.http(self.url, {"chat_id": self.chat_id, "text": text, "disable_web_page_preview": True})
+                self.sent += 1
+                return "sent"
+            except Exception as e:
+                err = C.mask(e)
+                if "429" in err:                         # Telegram's flood limit: wait as told, then try again
+                    self.next_at = self.clock() + (C.retry_after_s(err) or 5.0)
+                    continue
+                self.failed += 1
+                self.log("telegram: %s" % err)
+                return "error"
+        self.failed += 1
+        self.log("telegram: still rate-limited after %d tries; message dropped" % tries)
+        return "error"
+
+    def worker(self, stop):
+        while not stop.is_set():
+            try:
+                text = self.q.get(timeout=1.0)
+            except queue.Empty:
+                continue
+            self.send_one(text)
+
+
 # ---- the guard: the paper follower's health decides whether the fast path may run -----------------------------------------
 
 def paused_since(home):
@@ -262,7 +404,7 @@ class FastPath:
     symbol(mint), landed(sig) -> True once the confirmed pipeline has parsed it, clock()."""
 
     def __init__(self, home, roles, rpc, post, prices, sol_usd, symbol, landed, log, clock=time.time, rugs=None,
-                 busy=None):
+                 busy=None, consensus_n=CONSENSUS_N, tg=None):
         self.home = Path(home)
         self.calls_path, self.drops_path = self.home / CALLS, self.home / DROPS
         self.rpc, self.post, self.prices, self.sol_usd, self.symbol = rpc, post, prices, sol_usd, symbol
@@ -290,6 +432,9 @@ class FastPath:
         self.first_buys = {(r["tag"], r["mint"]) for r in rows if r["side"] == "buy"}   # push filter (see call())
         self.pending = {}                               # sig -> [call row] awaiting the confirmed pipeline
         self.q = queue.Queue()
+        self.tg = tg                                    # tg(title, message): queue one Telegram message (Telegram), or None
+        self.nows_path = self.home / NOWS
+        self.consensus = Consensus(consensus_n, last={r["mint"]: r["t_chain"] for r in read_rows(self.nows_path)})
 
     # -- one notification
     def on_notification(self, wallet, value, t_seen):
@@ -381,7 +526,36 @@ class FastPath:
             self.open_buy[(tag, mint)] = row
         if not follower:
             self.pending.setdefault(sig, []).append(row)
+        if self.tg and (first or s["side"] == "sell"):  # Telegram: every first buy and every sell, as it is written
+            self.tg(title, msg)
+        if first:
+            members = self.consensus.add(mint, tag, s.get("ts") or t_push, row)
+            if members:
+                self.push_now(members, row)
         return row
+
+    def push_now(self, members, row, now=None):
+        """The [COPY NOW] push, sent at once (not held for the digest); the same cap and ntfy block as the digest."""
+        now = self.clock() if now is None else now
+        title, msg = now_text(members, row.get("symbol") or row["mint"][:6], row["mint"], row.get("px_push"),
+                              row.get("creator_rugs"))
+        self.sent = [t for t in self.sent if now - t < 3600]
+        if C.ntfy_blocked_until(now):
+            status = "ntfy_blocked"
+        elif len(self.sent) >= C.ALERT_CAP:
+            status = "capped"
+        else:
+            status = self.post(title, msg)
+            self.sent.append(now)
+        if "429" in str(status):
+            until = C.ntfy_block("copy now", status, now, C.retry_after_s(status))
+            self.log("ntfy blocked until %s UTC (%s)" % (time.strftime("%H:%M", time.gmtime(until)), status))
+        rec = {"id": "now:%s:%d" % (row["mint"], int(members[-1][0])), "mint": row["mint"], "symbol": row.get("symbol"),
+               "tags": [m[1] for m in members], "calls": [(m[2] or {}).get("id") for m in members],
+               "t_chain": members[-1][0], "span_s": members[-1][0] - members[0][0], "t": now, "push": status,
+               "title": title}
+        append_atomic(self.nows_path, rec)
+        return rec
 
     # -- calls from the paper follower (works with the fast path paused or never started)
     def from_follower(self, tx, t_det):
