@@ -34,6 +34,18 @@ class Helpers(unittest.TestCase):
         e2 = [ev("a", "buy", "m", 100), ev("a", "sell", "m", 400)]
         self.assertEqual(T.sold_before(e2, "m", 500), (True, False))    # sold, but after 3 min
 
+    def test_jl_reads_through_read_shared_and_skips_a_torn_line(self):
+        import json, os, tempfile
+        from unittest import mock
+        import desk.memeseasons as MS
+        fd, p = tempfile.mkstemp(suffix=".jsonl")
+        os.write(fd, (json.dumps({"a": 1}) + chr(10) + '{"torn').encode("utf-8"))
+        os.close(fd)
+        with mock.patch.object(MS, "read_shared", wraps=MS.read_shared) as rs:
+            self.assertEqual(T.jl(p), [{"a": 1}])
+        rs.assert_called_once()
+        os.remove(p)                                    # no handle left open
+
     def test_pct(self):
         self.assertAlmostEqual(T.pct(2.0, 3.0), 50.0)
         self.assertIsNone(T.pct(None, 3.0))

@@ -33,8 +33,10 @@ STEPS = (5, 15, 60)
 
 
 def jl(path):
+    """Rows of a live follower .jsonl, read share-safely (desk.memeseasons.read_shared); a torn last line is skipped."""
+    from desk.memeseasons import read_shared
     out = []
-    for ln in Path(path).read_text(encoding="utf-8").splitlines():
+    for ln in read_shared(path).decode("utf-8", errors="replace").splitlines():
         try:
             out.append(json.loads(ln))
         except ValueError:
