@@ -8,6 +8,7 @@ from unittest import mock
 
 from research.copy import common as C
 from research.copy import fastpath as FP
+from research.copy import follow as FO
 from tests.test_copy_fastpath import Digest, PaperUnchanged, coin, note, trade_log
 
 
@@ -251,7 +252,7 @@ class TelegramTiers(Digest):
 
     def test_strong_needs_liquidity_a_clear_cant_sell_check_and_no_rug(self):
         k = 0
-        for kw, start in (({"liq": 19000.0}, "🟡 C1-01"), ({"cant": ["honeypot (RugCheck)"]}, "🟡 C1-01"),
+        for kw, start in (({"liq": 4900.0}, "🟡 C1-01"), ({"cant": ["honeypot (RugCheck)"]}, "🟡 C1-01"),
                           ({"cant": None}, "🔴 STRONG"), ({"rug": {"pulled": 1, "crash": 0, "rugcheck": 0}}, "🟡 ⚠️ C1-01")):
             fp = self.make(1, **kw)
             if "cant" in kw and kw["cant"] is None:
@@ -275,5 +276,42 @@ class TelegramTiers(Digest):
 
     def test_the_settings(self):
         self.assertEqual((FP.TG_MIN_SOL, FP.STRONG_WALLETS, FP.STRONG_WINDOW_S, FP.STRONG_TOP_SOL, FP.STRONG_MIN_LIQ),
-                         (1.0, 3, 600.0, 2.0, 20000.0))
+                         (1.0, 3, 600.0, 2.0, 5000.0))
         self.assertEqual(FP.STRONG_TOP, ("C1-01", "C1-02", "C1-03", "C1-04", "C1-05"))
+
+
+class FollowCantSellWiring(TelegramTiers):
+    """follow.make_cant_sell / make_busy, as start_fast wires them: the engine's cached answer decides; with no cache and
+    a recent follower 429, no Helius call and no STRONG."""
+
+    def wired(self, checks, r429):
+        fp = self.make(1, liq=6000.0)                                # over the $5k bar
+        self.helius = []
+        eng = type("Eng", (), {"state": {"mint_checks": checks}})()
+        follower = type("H", (), {"r429": r429})()
+        own = lambda m: self.helius.append(m) or []                  # the fast path's own check (would be Helius)
+        fp.cant_sell_fn = FO.make_cant_sell(eng, own, FO.make_busy(follower, clock=self.clk))
+        return fp, checks
+
+    def test_cached_cant_sell_is_yellow(self):
+        a = coin(40)
+        fp, checks = self.wired({a: {"why": ["freeze authority is set"], "t": 0}}, [])
+        self.trade(fp, 0, a, 1, 2.5)                                 # C1-01, 2.5 SOL: STRONG-eligible
+        self.assertTrue(self.line(0).startswith("🟡 C1-01 BUY "))
+        self.assertEqual(self.helius, [])
+        self.assertEqual(checks, {a: {"why": ["freeze authority is set"], "t": 0}})   # read, never written
+
+    def test_cached_clear_is_red(self):
+        a = coin(41)
+        fp, checks = self.wired({a: {"why": [], "t": 0}}, [])
+        self.trade(fp, 0, a, 1, 2.5)
+        self.assertTrue(self.line(0).startswith("🔴 STRONG · C1-01 BUY "))
+        self.assertEqual(self.helius, [])
+
+    def test_no_cache_and_a_recent_follower_429_is_yellow_with_no_helius_call(self):
+        a = coin(42)
+        fp, checks = self.wired({}, [self.clk() - 10])               # 429 10 s ago (BUSY_S is 60)
+        self.trade(fp, 0, a, 1, 2.5)
+        self.assertTrue(self.line(0).startswith("🟡 C1-01 BUY "))
+        self.assertEqual(self.helius, [])
+        self.assertEqual(checks, {})

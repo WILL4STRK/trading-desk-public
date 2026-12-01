@@ -1074,7 +1074,7 @@ every `[COPY NOW]`. Every call is still written to `calls.jsonl`, so the Termina
 
 **Tiers** (the first characters of each message):
 - 🔴 STRONG: 3 or more distinct C1 wallets first-bought the coin within 10 minutes, or one of C1-01 to C1-05 bought 2 SOL or more. The
-  coin must also have no rug badge, liquidity of at least $20k (DexScreener, at the call), and no can't-sell reason (19.B's check:
+  coin must also have no rug badge, liquidity of at least $5k (DexScreener, at the call; $20k in the first draft, lowered by the owner before merge), and no can't-sell reason (19.B's check:
   the paper engine's cached answer, read only, else the fast path's own; an unknown answer is not STRONG).
 - 🟡 normal: passes the 1 SOL filter but is not STRONG.
 - 🟡 ⚠️: the creator has rug history (it is never 🔴).
@@ -1086,8 +1086,9 @@ stay byte for byte the same (tested).
 **Replay, 2026-11-30 15:13 to 2026-12-01 15:13 UTC** (includes the 19.8 outage). With the 1 SOL minimum: 118 messages (34 buys, 65 sells,
 19 `[COPY NOW]`), an average of 4.9 an hour and 60 in the busiest hour. The average is under 30, so the minimum stays 1 SOL. At 2 SOL it
 would have been 65 (2.7 an hour, 32 at most). Before the liquidity gate, 5 buys met every STRONG condition (2 on 11-30, 3 on 12-01).
-Liquidity was not recorded at the call. Read afterwards, none of the 1 SOL coins had $20k of liquidity, and 24 of 32 had no
-DexScreener liquidity at all. The real rate of 🔴 will only be known from the `liq` the calls now record.
+Liquidity was not recorded at the call. Read afterwards, none of those 5 coins had $5k of liquidity; of all 32 coins bought with
+1 SOL or more, 24 had no DexScreener liquidity at all and the highest had about $8k. The real rate of 🔴 will only be known from the
+`liq` the calls now record. After one day live: the 🔴 count, and how those coins moved 1 h and 4 h after the call (descriptive only).
 
 Nothing in sections 19 to 19.8 changes.
 

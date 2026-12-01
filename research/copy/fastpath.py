@@ -82,7 +82,7 @@ STRONG_WALLETS = 3             # STRONG: this many distinct C1 wallets first-bou
 STRONG_WINDOW_S = 600.0
 STRONG_TOP = tuple("C1-%02d" % i for i in range(1, 6))   # ... or one of these wallets bought STRONG_TOP_SOL or more,
 STRONG_TOP_SOL = 2.0
-STRONG_MIN_LIQ = 20000.0       # and the coin has no rug badge, liquidity at least this (USD) and no can't-sell reason
+STRONG_MIN_LIQ = 5000.0        # and the coin has no rug badge, liquidity at least this (USD) and no can't-sell reason
 CANT_SELL_TTL_S = 600.0        # the fast path's own can't-sell answers are reused this long (unknown ones are not kept)
 _lock = threading.Lock()
 
