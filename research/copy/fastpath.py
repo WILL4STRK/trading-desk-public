@@ -30,7 +30,7 @@ a second): first buys of at least TG_MIN_SOL, the sells of those positions, and 
 🔴 STRONG (STRONG_WALLETS C1 wallets in 10 min, or a STRONG_TOP wallet with STRONG_TOP_SOL or more; and no rug badge,
 liquidity at least STRONG_MIN_LIQ, can't-sell check clear), 🟡 normal, 🟡 ⚠️ creator rug history; sells 🟢 in profit since
 the buy call, ⚪ not. The Terminal still shows every call.
-Rug filter (Telegram text only, MEME 25.x): a STRONG buy or a [COPY NOW] whose calling wallets have mostly already sold
+Rug filter (Telegram text only; not yet registered in docs/MEME.md): a STRONG buy or a [COPY NOW] whose calling wallets have mostly already sold
 (TG_SOLD_MIN or more of them, and at least half, sold the coin before the alert) goes out as "🟡 ⚠️ ..." with the line "⚠️ 3 of 5 callers already
 sold". The check reads only the calls already written, no network, so it always answers. calls.jsonl, now-pushes.jsonl,
 ntfy, the digest and the paper files are untouched; calls.jsonl keeps the unfiltered tier. TG_RUG_FILTER = False turns it off.
@@ -95,7 +95,7 @@ STRONG_TOP = tuple("C1-%02d" % i for i in range(1, 6))   # ... or one of these w
 STRONG_TOP_SOL = 2.0
 STRONG_MIN_LIQ = 5000.0        # and the coin has no rug badge, liquidity at least this (USD) and no can't-sell reason
 TG_RUG_FILTER = True           # Telegram text only: mark a STRONG / [COPY NOW] when its callers mostly sold already
-TG_SOLD_MIN = 3                # ... at least this many of its calling wallets sold the coin before the alert (MEME 25.x)
+TG_SOLD_MIN = 3                # ... at least this many of its calling wallets sold the coin before the alert
 CANT_SELL_TTL_S = 600.0        # the fast path's own can't-sell answers are reused this long (unknown ones are not kept)
 _lock = threading.Lock()
 
