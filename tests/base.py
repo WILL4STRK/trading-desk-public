@@ -33,6 +33,10 @@ class DeskCase(unittest.TestCase):
         ms = mock.patch.object(Scheduler, "_meme", lambda self: None)
         ms.start()
         self.addCleanup(ms.stop)
+        # retired lines (docs/MEME.md s.23) still fire in the older rule tests; tests/test_meme_retired.py covers retirement
+        rt = mock.patch.object(meme, "RETIRED", {})
+        rt.start()
+        self.addCleanup(rt.stop)
         # the rug memory (desk/memerug.py): no creator lookup (no Helius) unless a test sets one, and nothing kept between tests
         from desk import memerug
         memerug.reset_memory()
