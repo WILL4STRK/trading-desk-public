@@ -103,6 +103,28 @@ with the stocks paper bot. In learning mode it buys when any of P1 to P4 fires o
 This changes only the practice account: every policy's own forward record is kept and scored exactly as above, and
 the pass bar is then read on the account's own closed trades. `meme_policy: auto` goes back to the backtest's pick.
 
+### 4.1 Note, 2026-12-01: network outage 06:29 to 11:10 UTC (no rule change; nothing lost is filled in)
+
+On 2026-12-01 this PC's internet link failed from about **06:29 to 11:10 UTC**. Other processes logged name lookups
+failing (`getaddrinfo failed`), and at 06:30 and 11:09 UTC a self-signed TLS certificate in place of the real server's.
+The desk process stayed up (no restart). Read from `data/accounts/meme/shadows.jsonl` and `r4.jsonl`:
+
+- **Last pass before:** 06:29:03 UTC. **First pass after:** 11:11:09 UTC, 4 h 42 min later.
+- In between, 18 passes (06:30:58 to 10:21:02) got some price samples. No shadow opened on any line in the window, and
+  36 open shadows closed on their time limit at those passes' own clocks.
+- **Replayed from candles after the gap** (whole-minute `exit_ts` inside the gap; the rule in 4 item 4):
+  - P0 `all`: **2** (both stops, exits 06:50 and 07:15).
+  - P9 `quick`: **1** (stop, exit 06:30).
+  - P10 (`yellow` and its controls): **2** (both stops, `yellow` at 06:50 and `yellow_clean` at 07:15).
+  - Closed on the time limit at an in-gap pass clock: P0 11, P9 2, P10 11.
+- **R4 recorder** (`desk/memer4.py`): **0**. R4 never replays from candles. No R4 or P0r position was open across the
+  gap, and R4 logged no event in it. Its first fills after the gap were at 11:12:09. R4's own pre-registration is in
+  the Meambot repo and is not edited here.
+
+Signals the desk never saw during the outage are not reconstructed: they stay out of every forward record. The
+replays above used the same candles and rules as any other time the desk was away. Nothing in sections 2 to 22
+changes.
+
 ## 5. The test and the pass bar
 
 Backtest (`research/meme/`): 5-minute GeckoTerminal candles for every token on the discovery feeds when it runs,
@@ -400,6 +422,12 @@ The same rule applies to a pass as to every rule here: it earns a fresh forward 
 **Changes.** Changing any number in this section after a result is seen restarts the count and is logged in
 docs/CHANGES.md.
 
+### 15.1 Note, 2026-12-01: network outage (no rule change)
+
+During the 2026-12-01 network outage (06:29 to 11:10 UTC; see 4.1), no P9 shadow opened. One P9 shadow was replayed
+from candles (a stop), and 2 closed on the time limit at in-gap passes. Signals the desk did not see stay unseen.
+Nothing in section 15 changes.
+
 ## 16. Rule F1: Chronos zero-shot forecast gate (pre-registered 2026-11-22, before any code, forecast or data)
 
 **Question.** Does a pretrained time-series model (Amazon Chronos, zero-shot, no training on our data) pick a better set of
@@ -696,6 +724,19 @@ this stays L1 (not L2); `T18` stays the start.
   are unchanged.
 
 Everything else in section 18 is unchanged.
+
+### 18.2 Note, 2026-12-01: network outage (no rule change)
+
+During the 2026-12-01 network outage (06:29 to 11:10 UTC; see 4.1), L1 stayed up. The learner watchdog shows:
+
+- At 06:29:32 and at 11:09:32: `predicted` 2,334, `missed` 455, `closes` 2,775. None of the three moved in the window.
+- **0** predictions were made and **0** were missed, because no P0 shadow opened in the window.
+- For scale, the same hours on 2026-11-30 had 47 predictions.
+- Predictions resumed at the first pass after the gap: 2,341 by 11:14:32.
+
+The P0 entries the desk never saw are not predicted, scored or trained on later. The desk recorded 11 P0 closes inside
+the window (4.1), but L1's `closes` count did not move until 11:14. This note records that and does not explain it.
+Nothing else in section 18 changes.
 
 ## 19. C1: copy niche Solana wallets that buy early in runners, and C1-S: side wallets of popular callers (pre-registered 2026-11-23, before any code and before any wallet data)
 
@@ -1008,6 +1049,24 @@ fast-path guard also ignores the first 10 minutes after each start (the catch-up
 
 Nothing in sections 19 to 19.6 changes.
 
+### 19.8 Network outage, 2026-12-01 (no rule change; the missed swaps stay missed)
+
+On 2026-12-01 this PC's internet link failed (4.1). The follower stayed up throughout, but its stream was cut:
+- The last live detection was at 06:28:02 UTC. The stream failed at 06:29:06 (`WinError 10054`, then `getaddrinfo failed` every 60 s).
+- At 11:09:41 it refused a self-signed TLS certificate.
+- It reconnected and detected again from **11:10:42 UTC**, 4 h 42 min later.
+
+The counts below come from Helius, read-only, after the event. The script was `C:\Trading\research\copy\gap-19.8-count.py` with `parse_swaps` from the pinned clone at `f47c544`. It made 2,140 `getTransaction` reads and used 2,200 credits, at 1 call a second so the live follower kept Helius first. No address was written down.
+
+| Arm | Swaps on chain in the gap (buy / sell) | Wallets with swaps | Logged by the reconnect catch-up | Never logged |
+|---|---|---|---|---|
+| C1 | **979** (484 / 495) | 21 of 30 | 843 | 136 |
+| Random | **617** (309 / 308) | 18 of 30 | 554 | 63 |
+
+Every one of these swaps was first seen more than 120 s after its block, so under 19.1 item 8 all of them are **missed**: no copy was filled, and none ever will be. The catch-up wrote 1,409 of its lines with `missed` set. The "never logged" swaps fell outside the catch-up's per-wallet signature read; they too stay missed. C1 and its random controls lost the same window, so the comparison in 19.C keeps its like-for-like clock.
+
+Nothing in sections 19 to 19.7 changes.
+
 ## 20. C2: a deep scan for consistently profitable Solana wallets, two windows against luck (pre-registered 2026-11-24, before any C2 code or data)
 
 **Why.** C1 (section 19) picks wallets from about two days of desk data. C2 is the bigger successor: it looks for wallets whose own
@@ -1308,6 +1367,12 @@ from those returns.
 
 Nothing else in section 21 changes: entry, guards, exits, cost, controls, comparison period, pass bar and running are as
 written. Changing a number or definition after a P10 result is seen restarts the count (docs/CHANGES.md).
+
+### 21.2 Note, 2026-12-01: network outage (no rule change)
+
+During the 2026-12-01 network outage (06:29 to 11:10 UTC; see 4.1), no P10 shadow opened, either for P10 or for its
+controls. Two were replayed from candles (both stops: `yellow` and `yellow_clean`), and 11 closed on the time limit at
+in-gap passes. Signals the desk did not see stay unseen. Nothing in sections 21 and 21.1 changes.
 
 ## 22. Rule P11: attention, P0's entries on boosted coins that many distinct wallets are buying (pre-registered 2026-11-25, before any P11 code and before any outcome was looked at)
 
