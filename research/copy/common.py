@@ -577,6 +577,17 @@ TRAP_EXT = {"permanentDelegate": "Token-2022 permanent delegate", "transferHook"
             "nonTransferable": "Token-2022 non-transferable"}
 
 
+TOKEN_PROGRAMS = ("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb")
+
+
+def no_token_program(logs):
+    """True only when a notification's logs are complete and show no SPL Token (or Token-2022) program: then no token
+    balance moved, so the transaction holds no swap and getTransaction is skipped. Missing or truncated logs: read it."""
+    if not logs or any("Log truncated" in l for l in logs):
+        return False
+    return not any(p in l for l in logs for p in TOKEN_PROGRAMS)
+
+
 def mint_blocks(acct):
     """Reasons from the mint's jsonParsed account (getAccountInfo value). None (unknown) when it cannot be read."""
     try:

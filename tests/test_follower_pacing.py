@@ -166,6 +166,62 @@ class PaperUnchangedWithTheFilter(unittest.TestCase):
             shutil.rmtree(b, ignore_errors=True)
 
 
+class FastPathFilter(unittest.TestCase):
+    """The fast path skips the same reads (2026-12-01, after PR #63: in the first hour of d056bff it made 3,357 of the
+    4,509 Helius calls, every one a getTransaction with no token balance change). Alert-only: the paper engine never
+    reads it. On the recorded swaps mixed with no-token notifications, calls.jsonl is byte for byte the same."""
+
+    def run_fast(self, home, filtered):
+        txs = []
+        for i, x in enumerate(sorted(FIX.values(), key=lambda x: x["tx"]["blockTime"])):
+            tx, payer = x["tx"], x["expected"]["signer"]
+            txs.append((payer, plain_tx("plain%d" % i, payer, tx["blockTime"] - 1), SYSTEM_LOGS))
+            txs.append((payer, tx, tx["meta"]["logMessages"]))
+        by_sig = {t["transaction"]["signatures"][0]: t for _, t, _ in txs}
+        t0 = min(x["tx"]["blockTime"] for x in FIX.values())
+        rs = {w: [{"arm": "C1", "tag": "C1-%02d" % i, "cluster": None, "stats": {}, "start": t0 - 3600}]
+              for i, w in enumerate(sorted({w for w, _, _ in txs}))}
+        clk, reads = Clock(t0), []
+
+        def rpc(method, params):
+            reads.append((method, params[0]))
+            return by_sig.get(params[0]) if method == "getTransaction" else None
+        prices = lambda ms: {m: {"px": 0.0002, "pool": "Pool1", "symbol": "TST", "t": clk()} for m in ms}
+        fp = FP.FastPath(home, rs, rpc, lambda t, m: "sent", prices, lambda refresh=False: 200.0, lambda m: "TST",
+                         lambda s: True, lambda m: None, clock=clk)
+        with mock.patch.object(C, "no_token_program", C.no_token_program if filtered else (lambda logs: False)):
+            for w, tx, logs in txs:
+                clk.t = tx["blockTime"] + 1
+                fp.on_notification(w, {"signature": tx["transaction"]["signatures"][0], "err": None, "logs": logs}, clk.t)
+        return (Path(home) / FP.CALLS).read_bytes(), reads
+
+    def test_no_token_notification_makes_no_read_and_no_call(self):
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, home, True)
+        w = next(iter(FIX.values()))["expected"]["signer"]
+        reads = []
+        fp = FP.FastPath(home, {w: [{"arm": "C1", "tag": "C1-01", "cluster": None, "stats": {}, "start": 0}]},
+                         lambda m, p: reads.append(m) or plain_tx(p[0], w, 1e9), lambda t, m: "sent", lambda ms: {}, lambda refresh=False: 200.0,
+                         lambda m: None, lambda s: True, lambda m: None, clock=Clock(1e9))
+        self.assertEqual(fp.on_notification(w, {"signature": "s1", "err": None, "logs": SYSTEM_LOGS}, 1e9), [])
+        self.assertEqual(reads, [])
+        fp.on_notification(w, {"signature": "s2", "err": None, "logs": SYSTEM_LOGS + ["Log truncated"]}, 1e9)
+        self.assertEqual(reads[:1], ["getTransaction"])                # truncated logs: still read
+
+    def test_calls_identical_with_fewer_reads(self):
+        a, b = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, a, True)
+        self.addCleanup(shutil.rmtree, b, True)
+        (plain, r_plain), (filt, r_filt) = self.run_fast(a, False), self.run_fast(b, True)
+        self.assertTrue(plain.strip())
+        self.assertEqual(len(plain.splitlines()), len(FIX))           # one call per recorded swap
+        self.assertEqual(plain, filt)
+        tx_plain = [s for m, s in r_plain if m == "getTransaction"]
+        tx_filt = [s for m, s in r_filt if m == "getTransaction"]
+        self.assertEqual([s for s in tx_plain if not s.startswith("plain")], tx_filt)
+        self.assertEqual(len(tx_plain) - len(tx_filt), len(FIX))      # every no-token read is gone
+
+
 class TelegramRetries(Digest):
     TOKEN = "123456:SECRET-token-value"
 

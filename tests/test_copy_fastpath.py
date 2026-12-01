@@ -126,7 +126,8 @@ class Alerts(Home):
                                                               "uiTokenAmount": {"amount": "1000000000", "decimals": 6}}]},
               "transaction": {"signatures": [SIG], "message": {"accountKeys": [{"pubkey": W1, "signer": True}]}}}
         fp.rpc = lambda m, p: (self.order.append(m), tx)[1]
-        rows = fp.on_notification(W1, note(SIG, ["Program log: Instruction: Swap"]), T)
+        rows = fp.on_notification(W1, note(SIG, ["Program log: Instruction: Swap",            # a real swap moves a token
+                                                 "Program %s invoke [2]" % C.TOKEN_PROGRAMS[0]]), T)
         self.assertEqual(rows[0]["src"], "tx")
         self.assertEqual(rows[0]["t_chain"], T - 2)
         self.assertLess(self.order.index("getTransaction"), self.order.index("price"))

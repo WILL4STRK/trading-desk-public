@@ -562,15 +562,8 @@ def backfill(h, eng, wallets, log, clock=time.time):
 CALLS = None                   # the call book (fastpath.FastPath) when run with --fast-alerts; display and alerts only
 
 
-TOKEN_PROGRAMS = ("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb")
-
-
-def no_token_program(logs):
-    """True only when a notification's logs are complete and show no SPL Token (or Token-2022) program: then no token
-    balance moved, so the transaction holds no swap and getTransaction is skipped. Missing or truncated logs: read it."""
-    if not logs or any("Log truncated" in l for l in logs):
-        return False
-    return not any(p in l for l in logs for p in TOKEN_PROGRAMS)
+TOKEN_PROGRAMS = C.TOKEN_PROGRAMS            # moved to common.py: the fast path skips the same reads
+no_token_program = C.no_token_program
 
 
 def skip_read(eng, sig):

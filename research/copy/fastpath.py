@@ -526,6 +526,8 @@ class FastPath:
         sig = value["signature"]
         swaps = [dict(t, src="logs") for t in swaps_from_logs(value.get("logs"), wallet)]
         if not swaps:
+            if C.no_token_program(value.get("logs")):   # no token moved: no swap, so no getTransaction (as follow.py)
+                return []
             if self.busy():                             # the paper follower comes first: no call for this swap
                 self.log("fast: skipped %s (Helius busy)" % sig[:8])
                 return []
