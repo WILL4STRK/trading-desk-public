@@ -66,8 +66,8 @@ PING_EVERY = 30.0
 CALLS = "calls.jsonl"
 DROPS = "call-drops.jsonl"
 ALERT_ARMS = ("C1",)
-CONSENSUS_N = 6                # a [COPY NOW] push when this many distinct C1 wallets first-buy one coin: the smallest N whose
-                               # busiest hour on the 2026-11-30 replay had at most 6 pushes (2, 3, 4, 5: 45, 27, 14, 9)
+CONSENSUS_N = 5                # a [COPY NOW] push when this many distinct C1 wallets first-buy one coin (owner's choice,
+                               # 2026-12-01; 2026-11-30 replay busiest hour 9 pushes, 73 that day; N=2, 3, 4: 45, 27, 14)
 CONSENSUS_WINDOW_S = 600.0     # ... within 10 minutes of each other (chain time)
 CONSENSUS_QUIET_S = 86400.0    # at most one [COPY NOW] push per coin per 24 h
 NOWS = "now-pushes.jsonl"      # one line per [COPY NOW] push (sent, capped or blocked)

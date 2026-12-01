@@ -86,7 +86,7 @@ class CopyNow(Digest):
         self.assertEqual(len(FP.replay_consensus(buys, 4)), 0)
 
     def test_the_chosen_n(self):
-        self.assertEqual((FP.CONSENSUS_N, FP.CONSENSUS_WINDOW_S, FP.CONSENSUS_QUIET_S), (6, 600.0, 86400.0))
+        self.assertEqual((FP.CONSENSUS_N, FP.CONSENSUS_WINDOW_S, FP.CONSENSUS_QUIET_S), (5, 600.0, 86400.0))
 
 
 class TelegramChannel(Digest):
