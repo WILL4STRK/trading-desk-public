@@ -512,7 +512,7 @@ class Stream(threading.Thread):
                     v = ((p.get("result") or {}).get("value") or {})
                     w = subs.get(p.get("subscription"))
                     if w and v.get("signature") and v.get("err") is None:
-                        self.q.put(("sig", (v["signature"], w)))
+                        self.q.put(("sig", (v["signature"], w, v.get("logs"))))
             except Exception as e:
                 self.log("stream: %s; reconnect in %d s" % (C.mask(e), back))
             finally:
@@ -560,6 +560,31 @@ def backfill(h, eng, wallets, log, clock=time.time):
 
 
 CALLS = None                   # the call book (fastpath.FastPath) when run with --fast-alerts; display and alerts only
+
+
+TOKEN_PROGRAMS = ("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb")
+
+
+def no_token_program(logs):
+    """True only when a notification's logs are complete and show no SPL Token (or Token-2022) program: then no token
+    balance moved, so the transaction holds no swap and getTransaction is skipped. Missing or truncated logs: read it."""
+    if not logs or any("Log truncated" in l for l in logs):
+        return False
+    return not any(p in l for l in logs for p in TOKEN_PROGRAMS)
+
+
+def skip_read(eng, sig):
+    """What process() leaves behind for a transaction with no swap, without the Helius read: its signature in `seen`."""
+    if sig not in eng.state["seen"]:
+        eng.state["seen"].append(sig)
+
+
+def on_sig(h, eng, sig, logs, log):
+    """One stream notification: skipped with no Helius read when its logs show no token program, else process()."""
+    if no_token_program(logs):
+        skip_read(eng, sig)
+    else:
+        process(h, eng, sig, log)
 
 
 def process(h, eng, sig, log):
@@ -643,7 +668,7 @@ def start_fast(home, h, roles, eng, log, stream=True):
         except Exception as e:
             return "error: %s" % C.mask(e)
     if stream:
-        fh = C.Helius(C.load_key(), rps=1)             # its own pacer: 8 + 1 stays under 10 RPC calls/s
+        fh = C.Helius(C.load_key(), rps=1)             # its own pacer: at most 6 + 1 RPC calls/s
         rugs = CR.call_marks(CR.Creators(fh), CR.LEDGER)   # the desk's rug ledger, read only (display and study field)
         busy = make_busy(h, fh)
         rpc, symbol = fh.rpc, F.symbol_lookup(fh.url, {}, pace=fh.pace.wait)
@@ -734,7 +759,8 @@ def run(home=C.HOME, fast_alerts=False):
     if not roles:
         raise SystemExit("no frozen list to follow")
     key = C.load_key()
-    h = C.Helius(key, rps=8)
+    h = C.Helius(key)
+    h.pace = C.AdaptivePacer()                        # 5/s, halves on a 429, +1/s per clean minute, at most 6
     calls_log = Path(home) / "helius-calls.jsonl"
     h.on_call = call_logger(calls_log, "follower", time.time() + CALL_LOG_S)
     eng = Engine(home, roles, dex_prices, make_check(h), alerter=Alerter)
@@ -769,8 +795,8 @@ def run(home=C.HOME, fast_alerts=False):
             if kind == "backfill":
                 backfill(h, eng, roles, log)
             elif kind == "sig":
-                sig, w = v
-                process(h, eng, sig, log)
+                sig, w, logs = v
+                on_sig(h, eng, sig, logs, log)
                 eng.state["last_sig"][w] = sig
             eng.tick()
             eng.state["credits"] = h.credits

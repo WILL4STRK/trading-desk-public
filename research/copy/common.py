@@ -287,6 +287,29 @@ class Pacer:
                 self.sleep(self.window - (now - self.t[0]) + 0.01)
 
 
+class AdaptivePacer(Pacer):
+    """The live follower's pace (infrastructure, 2026-12-01): starts at `start` calls/s, halves on any Helius 429 (never
+    below `lo`) and adds 1/s for each clean minute (no 429), up to `hi`."""
+
+    def __init__(self, start=5, lo=1, hi=6, clean_s=60.0, clock=time.monotonic, sleep=time.sleep):
+        super().__init__(start, clock=clock, sleep=sleep)
+        self.lo, self.hi, self.clean_s = lo, hi, clean_s
+        self.calm_since = clock()
+
+    def on_429(self):
+        with self.lock:
+            self.per = max(self.lo, self.per // 2)
+            self.calm_since = self.clock()
+
+    def wait(self):
+        with self.lock:
+            steps = int((self.clock() - self.calm_since) // self.clean_s)
+            if steps > 0:
+                self.calm_since += steps * self.clean_s
+                self.per = min(self.hi, self.per + steps)
+        super().wait()
+
+
 # credits per call, from https://www.helius.dev/docs/billing/credits (read 2026-11-23)
 CREDITS = {"getTransactionsForAddress": None, "default": 1}
 
@@ -333,6 +356,7 @@ class Helius:
                 err = e
                 if "HTTP 429" in str(e):
                     self.r429.append(time.time())
+                    getattr(self.pace, "on_429", lambda: None)()     # an adaptive pace slows down
                     self._note(method, params, None, "429")
                 time.sleep(min(30, 2 ** i))
                 continue
@@ -340,6 +364,7 @@ class Helius:
                 code = (r["error"] or {}).get("code")
                 if code in (-32429, 429):
                     self.r429.append(time.time())
+                    getattr(self.pace, "on_429", lambda: None)()     # an adaptive pace slows down
                     self._note(method, params, None, "429")
                 err = RuntimeError(mask("%s error %s: %s" % (method, code, (r["error"] or {}).get("message"))))
                 if code in (-32429, 429, -32005, -32603):
