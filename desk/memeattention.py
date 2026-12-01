@@ -49,6 +49,7 @@ TIMEOUT_S = 15
 MIN_GAP_S = 1.0                    # at most one request a second
 HELIUS = "https://mainnet.helius-rpc.com/?api-key="
 KEY_FILE = Path(os.environ.get("DESK_P11_KEY") or r"C:\Trading\secrets\helius-p11.key")
+FOLLOWER_CALLS = Path(os.environ.get("COPY_HOME") or r"C:\Trading\research\copy") / "helius-calls.jsonl"   # C1 follower's call log
 CREATORS_MAX = 2000                # cached creators kept in the record
 
 
@@ -230,6 +231,15 @@ def http_post(url, body, timeout=TIMEOUT_S):
 POST = http_post                   # tests replace this; nothing else reaches the network
 
 
+def follower_busy(now):
+    """True while the C1 follower's call log (helius-calls.jsonl) has a Helius 429 in the last 10 minutes."""
+    try:
+        from research.copy import common as C
+        return C.follower_429_since(now - 600, FOLLOWER_CALLS)
+    except Exception:
+        return False
+
+
 class Reader:
     """One-request-a-second Helius reads on P11's key under the day's cap. The key never appears in an error."""
 
@@ -292,7 +302,7 @@ def decide(enabled, all_fires, chain, key, mint, pair, now, can_open, rec, log, 
     reading = None
     if plan["read"]:
         k = key_text or load_key()
-        if not k:
+        if not k or follower_busy(now):            # the C1 follower had a Helius 429 in the last 10 min: no read
             return off
         row = {"ts": now, "key": key, "round": info["round"], "reason": plan["read"]}
         before = rec["credits"]
