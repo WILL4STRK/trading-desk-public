@@ -8,7 +8,8 @@ a guess.
 
 The ledger (ruggers.jsonl in the desk's data/accounts/meme folder) is append-only: every write is the old bytes plus one
 line, written to a temp file, flushed to disk and swapped in with os.replace, so a reader never sees half a line. It is
-display and study data only. No rule, screen, strict check, can't-sell block or paper fill reads it.
+display and study data only. No rule, screen, strict check, can't-sell block or paper fill reads it, except CF1's
+no_rug filter (cf1.py, docs/MEME.md section 24), which reads it and never writes it.
 """
 import hashlib
 import json
