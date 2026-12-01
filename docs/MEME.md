@@ -1519,3 +1519,114 @@ forward test and a separate pre-registration; it changes no other rule.
 
 **Changes.** Changing any number or definition in this section after a result is seen restarts the count and is logged
 in docs/CHANGES.md.
+
+## 24. CF1: filtered consensus, a paper rule on C1's [COPY NOW] signals (pre-registered 2026-12-01, before any CF1 code and before any replay)
+
+**Question.** When five C1 wallets first-buy one coin within 10 minutes (the `[COPY NOW]` consensus of 19.9), does a
+paper entry that skips young pools, coins a calling wallet is already selling, coins whose creator has a rug record,
+coins the can't-sell check blocks and thin pools do better than entering every such signal? Paper only. No wallet, key,
+signing or order path. "No edge" is an allowed and the likely answer (section 0). This section is written and pushed
+before any CF1 code exists and before any replay. Sections 2 to 22 are unchanged. Nothing in 19 (C1's frozen lists,
+copy rules, controls or pass bar) and nothing in the paper follower (`follow.py`, its fast path and its files) changes;
+CF1 only reads what they write.
+
+**How the filter values were chosen (stated plainly).** The five filters and their values were chosen by the owner
+**after seeing two bad [COPY NOW] calls, TOR and NAME**. They were not fitted on any other data and have not been
+tested on any record. They are **frozen now, untested**. Before this section the author saw only line counts
+(`calls.jsonl` 1,680 lines, `now-pushes.jsonl` 7 lines on 2026-12-01), no price, liquidity, return or outcome.
+
+### 24.A Definitions
+
+- **Signal.** A coin reaches C1 consensus: 5 distinct C1 wallets first-buy it within 10 minutes of each other (chain
+  time), the `[COPY NOW]` rule of 19.9 exactly (`fastpath.Consensus`, N = 5, window 600 s, then quiet on that coin for
+  24 h). CF1 recomputes it from `C:\Trading\research\copy\calls.jsonl` alone: the rows with arm C1 and `first_buy` true,
+  fed to the same `Consensus` class in the file's line order, with t = `t_chain` (else `t_push`). The signal's members
+  are the wallets of the group; the **signal time** is `t_push` of the call row that completes the group (when the
+  `[COPY NOW]` goes out).
+- **The start.** The count starts at the first signal whose time is at or after CF1's first start. Calls before it only
+  rebuild the consensus memory; they are never traded. CF1 makes no replay of past signals.
+- **Missed signal.** A signal CF1 first reads more than 120 s after its signal time (CF1 down, a restart) is logged as
+  missed in every line and never entered later (as 19.1 item 8).
+- **The entry read.** The first DexScreener read (`/tokens/v1/solana/{mint}`, the pair with the most liquidity) made at
+  least **3 s** after the signal time. It gives the price, liquidity (USD) and the pair's `pairCreatedAt`. The filters
+  are judged at this read: it is the first data available after the signal. No price or no liquidity figure on any read
+  in the 60 s after the signal: **no entry in any line** (logged `no_price`, counted).
+
+### 24.B The filters (CF1 enters only if all pass; each is recorded for every signal)
+
+1. **age:** the pool is at least **30 minutes** old: signal time - `pairCreatedAt` >= 1,800 s. No `pairCreatedAt`: fails.
+2. **no_seller:** no member wallet has a SELL call on this coin in `calls.jsonl` written before the signal's completing
+   row (file order).
+3. **no_rug:** the coin's creator has no record in the desk's rug ledger (`ruggers.jsonl`, types pulled, crash or
+   rugcheck; `creators.mark`, this coin left out), read at the signal. The creator comes from the local creator cache
+   (`creators.Creators(None).cached`, no network); if it is not cached, from the `creator_rugs` counts the fast path
+   wrote on the members' call rows (any member with a rug count fails). A creator unknown both ways has no record and
+   passes (as the 🔴 tier treats it); the count of such signals is reported.
+4. **can_sell:** the can't-sell check (19.B) is not blocked. CF1 reads the paper follower's cached answer
+   (`state.json` `mint_checks`, read only, never written); when it has none, CF1 makes one RugCheck summary read
+   (`common.rugcheck_blocks`; no Helius). Any reason = blocked = fails. **Unknown** (neither answers) also fails, as the
+   paper copy and the 🔴 tier treat it, and is counted apart from blocked.
+5. **liquidity:** at least **$5,000** at the entry read.
+
+### 24.C Lines (the same signals, the same entry read, the same clock)
+
+- **CF1 `cf1`:** signals that pass all five filters.
+- **(a) `unfiltered`:** every signal. Must beat.
+- **(b) `age_only`:** signals that pass filter 1 alone. Reported, not required.
+
+For every signal the log records each filter's pass or fail and its value, so the report gives how many signals each
+filter removed (alone, and as the first failing filter in the order above), why (the reason per signal), and how many
+each line kept.
+
+### 24.D Entry, cost, exits
+
+- **Entry:** the entry read's `priceUsd`, size **$20** paper. Fill = price x (1 + 0.0175 + 20 / (liquidity / 2)): the
+  desk cost (3.5 % round trip, half each side, section 2) plus price impact (size / half the liquidity).
+- **Sampling:** every open position is read on DexScreener every **20 s** (all open coins in one batched read), at most
+  **10 DexScreener calls a minute** in all. CF1 never makes a Helius call.
+- **Exits**, judged on each sample's `priceUsd` against the entry price before costs, the first that holds:
+  - **dead pool, -100 %:** a sample with liquidity under $1,000 (section 2), or no price for 10 minutes in a row, or
+    no price at the time limit and for 2 minutes after it;
+  - **liquidity drop:** liquidity under **half** the entry read's liquidity: sold at that sample;
+  - **stop -15 %** and **target +30 %**: sold at the sample that crosses (at that sample's price, not the level, so a
+    gap fills at the gap);
+  - **time:** 60 minutes after the entry: sold at the first sample at or after it.
+- **Sell fill** = price x (1 - 0.0175 - value / (liquidity / 2)), floored at 0; value = $20 x price / entry price.
+  Net = sell value / 20 - 1. One signal gives one outcome, shared by every line that keeps it.
+
+### 24.E Pass bar (section 5 style), on CF1's closed trades
+
+Formal looks at **100, 200, 300 and 400** closed CF1 trades (the first N by entry time), **at most 4 looks**; each
+writes `look-N.json` and refuses a second run. A live readout is descriptive only. CF1 passes at a look if all hold:
+1. at least **100** trades on at least **50** distinct coins;
+2. mean and median net above 0;
+3. mean above 0 without its **best 3** trades;
+4. mean positive in at least **3 of 4** equal time slices of the look's entry-time range (a slice with no trade is not
+   positive);
+5. it beats (a): gain = CF1 mean - (a) mean, over the signals entered up to the look's last CF1 entry; a bootstrap that
+   resamples **whole coins** (every trade of a coin in both lines together), **10,000** resamples, seed 24; the **2.5th
+   percentile** (the lower end of the 95 % range) is above 0. Four looks at this bound are not corrected for
+   multiplicity; that is stated, not fixed.
+No pass by the 400 look is a fail. A pass is a lead only: it earns a fresh pre-registration and changes no other rule.
+
+### 24.F Running
+
+- `research/copy/cf1.py`, its own task **CF1** from a pinned clone `C:\Trading\cf1\repo`, logs in
+  `C:\Trading\research\cf1\` (append-only, atomic). It reads `calls.jsonl`, the follower's `state.json`, the creator
+  cache and the rug ledger, and writes nothing outside its own folder.
+- A card on the Memecoins tab (read-only endpoint). Telegram `[CF1]` lines on entries only, **off by default**, on only
+  when the owner turns it on; display only, never scoring.
+- It starts only after the owner approves the PR.
+
+### 24.G Limits, stated now
+
+- **Values picked from two calls.** The filters come from two bad outcomes; the forward record is their only test.
+- **Few signals.** About 7 `[COPY NOW]` pushes in the first day at N = 5, and 19.9 found most 1-SOL coins had under
+  $5k of DexScreener liquidity, so CF1 may take months to reach 100 trades, or never.
+- **20-second samples** miss moves between them; a stop or target can fill well past its level.
+- **The consensus is recomputed** from `calls.jsonl`; across a follower restart the live push can differ from it (the
+  live class forgets its in-memory buys). CF1's own recomputation is the rule.
+- **The pool can change** (the pair with the most liquidity, as 19.B); a migration mid-trade switches pools.
+
+**Changes.** Changing any number or definition in this section after a result is seen restarts the count and is logged
+in docs/CHANGES.md.
