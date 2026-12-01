@@ -115,7 +115,7 @@ class TelegramChannel(Digest):
     def test_first_buys_and_sells_are_sent_repeat_buys_are_not(self):
         fp = self.make_c1(1)
         got = []
-        fp.tg = lambda title, msg: got.append(msg)
+        fp.tg = lambda title, msg, cid=None: got.append(msg)
         a = coin(5)
         self.buy(fp, 0, a, 1)                                        # first buy
         self.buy(fp, 0, a, 2)                                        # a second buy of the same coin: not sent
@@ -138,7 +138,7 @@ class TelegramChannel(Digest):
             t("title", "m%d" % i)
         t0 = self.clk()
         for _ in range(3):
-            self.assertEqual(t.send_one(t.q.get_nowait()), "sent")
+            self.assertEqual(t.send_one(*t.q.get_nowait()), "sent")
         self.assertEqual([x[1] for x in sent], ["m0", "m1", "m2"])
         self.assertEqual(sent[0][0], t0)
         self.assertEqual(sent[1][0] - t0, 1.0 + 3.0)                  # one second, then the 429's 3 s
@@ -168,7 +168,7 @@ class PaperUnchangedWithInstantAlerts(PaperUnchanged):
         msgs = []
 
         def init(self_, *args, **kw):
-            kw.update(consensus_n=1, tg=lambda t, m: msgs.append(m))
+            kw.update(consensus_n=1, tg=lambda t, m, cid=None: msgs.append(m))
             orig(self_, *args, **kw)
         try:
             plain = self.run_engine(a, False)
@@ -189,7 +189,7 @@ class TelegramTiers(Digest):
     def make(self, n_wallets, liq=25000.0, cant=None, rug=None):
         fp = self.make_c1(n_wallets)
         self.got, self.asked = [], []
-        fp.tg = lambda title, msg: self.got.append(msg)
+        fp.tg = lambda title, msg, cid=None: self.got.append(msg)
         prices = fp.prices
         fp.prices = lambda ms: {m: dict(v, liq=liq) for m, v in prices(ms).items()}
 

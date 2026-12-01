@@ -442,7 +442,7 @@ def run(home=S.HOME, budget=BUDGET, log=print):
     db = DB(Path(home) / "scan.db")
     ranked = json.loads((Path(home) / "ranked.json").read_text(encoding="utf-8"))["ranked"]
     runners = set(json.loads((Path(home) / "runners-c1.json").read_text(encoding="utf-8"))["mints"])
-    m = Meter(C.Helius(C.load_key(), rps=RPS), db, budget)
+    m = Meter(C.research_helius(RPS), db, budget)   # never the C1 follower's key
     fx = D.Fetch(None, Path(home) / "cache")
     try:
         load_set(db, ranked, runners, m, log=log)

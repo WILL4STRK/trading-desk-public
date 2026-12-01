@@ -626,7 +626,7 @@ document.addEventListener("click", async e => {
 const MEME_FIELDS = [
   ["meme_enabled","Run the memecoin model","Scans DexScreener every minute while the desk runs, day and night, and keeps the forward record.","select",["true","false"]],
   ["meme_paused","Pause new practice buys","Open positions still close by the rules, and every rule is still recorded.","select",["false","true"]],
-  ["meme_policy","Rule the main account trades","careful = any rule, only coins that pass the strict check and no research filter (the least-bad in the tests). learn = any rule, plain check, trades often. Every rule is recorded either way.","select",["careful","learn","auto","aged_liquid","calm_aged","dip_aged","news","breakout","hype"]],
+  ["meme_policy","Rule the main account trades","yellow = P10 (the default since 2026-12-01; P1 to P9 and careful are retired and buy nothing). careful = any rule, only coins that pass the strict check and no research filter (the least-bad in the tests). learn = any rule, plain check, trades often. Every rule is recorded either way.","select",["yellow","careful","learn","auto","aged_liquid","calm_aged","dip_aged","news","breakout","hype"]],
   ["meme_starting_balance","Starting cash, $","Changing it starts every memecoin practice account over."],
   ["meme_position_pct","Size of each buy, % of the account",""],
   ["meme_max_open","Most coins held at once",""],
@@ -769,7 +769,7 @@ function renderMemeModels(m) {
     const controlKey = key === "migration" ? "migration_base" : key === "moonshot" ? "moonshot_base" : key === "quick" ? "quick_control" : key === "yellow" ? "yellow_clean" : key === "attention" ? "attention_count" : "all";
     const control = m.forward[controlKey] || {};
     const controlName = controlKey === "all" ? "P0 · Buy everything" : key === "quick" ? "Same entries, P0 exits" : key === "yellow" ? "P10a · Clean coins" : key === "attention" ? "P11b · Raw buy count" : id + "b · " + (key === "migration" ? "Graduates" : "Young coins");
-    const status = key === "all" ? "Control" : m.model_results?.[key]?.passed ? "Passed"
+    const status = key === "all" ? "Control" : m.retired?.[key] ? "Retired " + m.retired[key] : m.model_results?.[key]?.passed ? "Passed"
       : n < 100 || coins < 50 || sliceCount < 4 ? "Collecting" : "Testing";
     const ci = x.mean_lo == null || x.mean_hi == null ? "95% range unavailable" : `95% ${pctS(x.mean_lo)} to ${pctS(x.mean_hi)}`;
     const progress = Math.floor(Math.min(1, n / 100, coins / 50, positive / 3,

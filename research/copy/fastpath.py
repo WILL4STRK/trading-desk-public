@@ -35,6 +35,7 @@ import base64
 import json
 import os
 import queue
+import re
 import statistics
 import struct
 import threading
@@ -77,6 +78,9 @@ NOWS = "now-pushes.jsonl"      # one line per [COPY NOW] push (sent, capped or b
 TELEGRAM_FILE = C.SECRETS / "telegram.json"   # {"token": ..., "chat_id": ...}; absent = no Telegram
 TG_EVERY = 1.0                 # at most one Telegram message a second
 TG_QUEUE_MAX = 2000            # messages waiting beyond this are dropped (and counted)
+TG_NET_RETRIES = 3             # a timeout or connection error: up to 3 more tries, TG_RETRY_S apart, then "telegram lost"
+TG_RETRY_S = 2.0
+TG_NET_ERR = re.compile(r"^(URLError|TimeoutError|timeout|Connection\w*Error|RemoteDisconnected|IncompleteRead)\b")
 TG_MIN_SOL = 1.0               # Telegram gets a first buy only when the wallet spent at least this much SOL
 STRONG_WALLETS = 3             # STRONG: this many distinct C1 wallets first-bought the coin within STRONG_WINDOW_S ...
 STRONG_WINDOW_S = 600.0
@@ -360,17 +364,18 @@ class Telegram:
             return None
         return cls(token, chat, log, **kw)
 
-    def __call__(self, title, message):
-        """Queue one message; never blocks the call path."""
+    def __call__(self, title, message, cid=None):
+        """Queue one message (cid: the call's id, for the log); never blocks the call path."""
         try:
-            self.q.put_nowait(message)
+            self.q.put_nowait((message, cid))
         except queue.Full:
             self.dropped += 1
             if self.dropped % 100 == 1:
                 self.log("telegram: queue full, %d dropped so far" % self.dropped)
 
-    def send_one(self, text, tries=3):
-        for _ in range(tries):
+    def send_one(self, text, cid=None, tries=3, net_retries=TG_NET_RETRIES):
+        floods = nets = 0
+        while True:
             wait = self.next_at - self.clock()
             if wait > 0:
                 self.sleep(wait)
@@ -382,22 +387,32 @@ class Telegram:
             except Exception as e:
                 err = C.mask(e)
                 if "429" in err:                         # Telegram's flood limit: wait as told, then try again
+                    floods += 1
+                    if floods >= tries:
+                        self.failed += 1
+                        self.log("telegram: still rate-limited after %d tries; message dropped (call %s)" % (tries, cid))
+                        return "error"
                     self.next_at = self.clock() + (C.retry_after_s(err) or 5.0)
                     continue
+                if TG_NET_ERR.match(err):                # a timeout or dropped connection: try again shortly
+                    if nets < net_retries:
+                        nets += 1
+                        self.next_at = self.clock() + TG_RETRY_S
+                        continue
+                    self.failed += 1
+                    self.log("telegram lost %s after %d retries: %s" % (cid, nets, err))
+                    return "lost"
                 self.failed += 1
-                self.log("telegram: %s" % err)
+                self.log("telegram: %s (call %s)" % (err, cid))
                 return "error"
-        self.failed += 1
-        self.log("telegram: still rate-limited after %d tries; message dropped" % tries)
-        return "error"
 
     def worker(self, stop):
         while not stop.is_set():
             try:
-                text = self.q.get(timeout=1.0)
+                text, cid = self.q.get(timeout=1.0)
             except queue.Empty:
                 continue
-            self.send_one(text)
+            self.send_one(text, cid)
 
 
 # ---- the guard: the paper follower's health decides whether the fast path may run -----------------------------------------
@@ -613,7 +628,7 @@ class FastPath:
         if tg_msg:                                      # Telegram: filtered first buys and their sells (TG_MIN_SOL)
             if s["side"] == "buy":
                 self.tg_buys.add((tag, mint))
-            self.tg(title, tg_msg)
+            self.tg(title, tg_msg, cid)
         if first:
             members = self.consensus.add(mint, tag, s.get("ts") or t_push, row)
             if members:
@@ -648,7 +663,7 @@ class FastPath:
                            lambda: self.cant_sell(row["mint"]))
             self.tg(title, tg_text(tier, None, "buy", row.get("symbol") or row["mint"][:6], row["mint"], 0,
                                    row.get("px_push"), row.get("liq"), len(members), members[-1][0] - members[0][0],
-                                   rug=rug, now=True))
+                                   rug=rug, now=True), rec["id"])
         return rec
 
     def cant_sell(self, mint, now=None):

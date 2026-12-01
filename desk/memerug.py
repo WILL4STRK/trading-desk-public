@@ -96,7 +96,7 @@ class DeskHelius:
 def make_lookup():
     try:
         from research.copy import common as C
-        return _CR().Creators(DeskHelius(C.Helius(C.load_key())))
+        return _CR().Creators(DeskHelius(C.Helius(C.load_key(C.RESEARCH_KEY_FILE))))   # never the follower's key
     except Exception as e:                                 # no key, no package: lookups off
         log.warning("rug memory: creator lookups off: %s", e)
         return None
@@ -126,9 +126,18 @@ def blocked(now=None):
     now = time.time() if now is None else now
     if now < _gate["until"]:
         return "own 429: backing off"
-    if follower_429s(now):
+    if follower_429s(now) or _calls_429(now):
         return "the C1 follower had a 429 in the last %d min" % (FOLLOWER_429_S // 60)
     return None
+
+
+def _calls_429(now):
+    """The follower's call log (helius-calls.jsonl) has a 429 in the last FOLLOWER_429_S seconds."""
+    try:
+        from research.copy import common as C
+        return C.follower_429_since(now - FOLLOWER_429_S, FOLLOWER_STATE.parent / "helius-calls.jsonl")
+    except Exception:
+        return False
 
 
 def _coins():

@@ -274,8 +274,8 @@ class Throttle(DeskCase):
 
 
 class Learning(DeskCase):
-    def test_careful_is_the_default_and_skips_a_promoted_coin(self):
-        self.assertEqual(S.load()["meme_policy"], "careful")
+    def test_careful_skips_a_promoted_coin(self):                 # yellow is the default since docs/MEME.md s.23
+        S.save({"meme_policy": "careful"})
         out = meme.run(now=T0, fetch=FakeAPI())                  # from the boost feed: research filter R2
         self.assertEqual(out["bought"], 0)
         self.assertEqual(meme.view()["policy"], "careful")

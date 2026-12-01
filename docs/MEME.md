@@ -1520,6 +1520,52 @@ forward test and a separate pre-registration; it changes no other rule.
 **Changes.** Changing any number or definition in this section after a result is seen restarts the count and is logged
 in docs/CHANGES.md.
 
+## 23. Retired lines (2026-12-01; no number in sections 2 to 22 changes)
+
+The owner retired the lines below on 2026-12-01. A line is retired when the 95 % upper bound of its mean, resampling
+whole coins (section 6), is below 0, or when it reached its trade floor (100 trades on 50 coins) and failed its pass
+bar. From the deploy of this change, a retired line opens **no new shadow and no new practice buy**. Shadows and
+positions already open close on their own exits. Nothing is deleted: `shadows.jsonl`, the books and their seasons stay
+as they are. The Memecoins tab marks each card "Retired 2026-12-01". The code is `RETIRED` in `desk/meme.py`.
+
+**Not retired.** P0 `all` is the control for P9, P10, P11, L1, R4 (as P0r) and D1. It never retires. The P0-built
+comparators also stay: `quick_control`, `quick_all`, `yellow_all` and `attention_all`. So do P10 and P11 with their own
+controls (`yellow_clean`, `yellow_heavy`, `yellow_danger`, `attention_count`, `attention_crowd`). No P1 to P9 line was
+the control of another running study.
+
+**Main practice account.** Before this change, `meme_policy` was `careful`, which buys only on P1 to P6 signals. With
+those retired it would buy nothing, so the main account now trades **P10 `yellow`**. `yellow` is a new allowed value
+and the default; the main account uses P10's own gate (section 21.1). The live setting is changed once, on the
+dashboard, after the deploy, and the journal logs the old and new value. The main account is not refilled: its
+careful-era trades stay in its season, and positions still open close on their exits.
+
+**Final numbers.** The source is closed shadows in `data/accounts/meme/shadows.jsonl` up to **2026-12-01 16:51 UTC**,
+net of cost, on the full line (any screen), read with `meme.stats()`. "Screen hi" is the upper bound of the `+screen`
+line, which the rule's practice account traded. careful is read on its practice book, seasons 1 to 3. Every line had
+0 of 4 slices positive.
+
+| Line | First shadow (UTC) | n | Coins | Mean % | Median % | 95 % range of mean | Screen hi | Floor | Reason |
+|---|---|---|---|---|---|---|---|---|---|
+| P1 `hype` | 11-20 21:40 | 307 | 168 | -4.30 | -7.18 | -6.49 to -2.08 | -2.24 | met | bound below 0; met floor, failed |
+| P2 `breakout` | 11-20 20:30 | 312 | 128 | -4.21 | -4.95 | -5.99 to -2.44 | -3.47 | met | bound below 0; met floor, failed |
+| P3 `calm_aged` | 11-20 22:25 | 105 | 34 | -9.15 | -18.14 | -16.25 to -4.40 | -3.91 | not met | bound below 0 |
+| P4 `dip_aged` | 11-20 20:24 | 163 | 62 | -6.73 | -18.24 | -11.46 to -3.55 | -3.76 | met | bound below 0; met floor, failed |
+| P5 `aged_liquid` | 11-21 17:35 | 16 | 8 | -5.57 | -4.55 | -8.87 to -3.05 | -2.56 | not met | bound below 0 (8 coins: a thin bound) |
+| P6 `news` | 11-20 20:24 | 567 | 70 | -3.97 | -4.18 | -4.58 to -3.22 | -3.02 | met | bound below 0; met floor, failed |
+| careful (book) | 11-20 | 162 | 48 | -6.30 | -6.78 | -8.82 to -4.44 | n/a | not met | bound below 0; its rules P1 to P6 are retired |
+| P7 `migration` | none | 0 | 0 | n/a | n/a | n/a | n/a | not met | never fired (owner: "never fired; see the G1 draft") |
+| P7b `migration_base` | 11-22 00:43 | 9 | 9 | +1.76 | +24.90 | -15.22 to +19.87 | +24.90 | not met | P7's control only; retired with P7 |
+| P8 `moonshot` | 11-21 07:30 | 78 | 61 | -12.51 | -28.60 | -21.96 to -0.99 | -0.99 | not met | bound below 0 |
+| P8b `moonshot_base` | 11-21 06:00 | 503 | 240 | -14.03 | -28.80 | -17.57 to -10.12 | -10.12 | met | P8's control only; retired with P8 |
+| P9 `quick` | 11-22 22:36 | 3,751 | 1,442 | -7.00 | -6.15 | -7.56 to -6.52 | -6.52 | met | bound below 0; met floor, failed |
+| P0 `all` (stays) | 11-20 20:24 | 4,656 | 2,215 | -9.70 | -18.29 | -10.49 to -8.88 | -8.88 | met | control, never retired |
+
+P7's log up to the same time held 655 graduate decisions, 276 missed graduates and 13 retries. P7 said buy 0 times,
+P7b 9 times (9 fills). Graduate decisions are still written to `migrations.jsonl` with an empty `yes`, and P8's to
+`moonshots.jsonl`, so attrition and the rug memory keep their inputs. Only shadows and buys stop.
+
+A retired line comes back only with a new pre-registered section and a fresh count.
+
 ## 24. CF1: filtered consensus, a paper rule on C1's [COPY NOW] signals (pre-registered 2026-12-01, before any CF1 code and before any replay)
 
 **Question.** When five C1 wallets first-buy one coin within 10 minutes (the `[COPY NOW]` consensus of 19.9), does a
@@ -1644,3 +1690,9 @@ in docs/CHANGES.md.
 3. **Section 23 is reserved for C1b** (on hold). It is not written; the number is kept free for it.
 
 Nothing else in section 24 changes.
+
+### 24.2 Note, 2026-12-01 (before CF1 has started and before any CF1 data exists; numbering only)
+
+Item 3 of 24.1 is void. Section 23 was already used on windows-desk by the retired-lines record (PR #62, "23. Retired
+lines"), merged before this section. **Section 25 is reserved for C1b** (on hold) instead. Nothing else in 24 or 24.1
+changes.

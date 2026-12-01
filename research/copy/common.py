@@ -28,7 +28,9 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 HOME = Path(os.environ.get("COPY_HOME", r"C:\Trading\research\copy"))
 SECRETS = Path(os.environ.get("COPY_SECRETS", r"C:\Trading\secrets"))
-KEY_FILE = SECRETS / "helius.key"
+KEY_FILE = SECRETS / "helius.key"                    # the live C1 follower's key: nothing else uses it while it runs
+RESEARCH_KEY_FILE = SECRETS / "helius-research.key"  # every other Helius user (discovery, scans, counts, the desk)
+FOLLOWER_CALLS = HOME / "helius-calls.jsonl"         # the follower's Helius call log; its 429s are here, not in follow.log
 KOL_MAP = SECRETS / "kol-map.json"
 DESK_SETTINGS = Path(os.environ.get("COPY_DESK_SETTINGS", r"C:\Users\Willr\trading-desk\data\settings.json"))
 
@@ -285,6 +287,29 @@ class Pacer:
                 self.sleep(self.window - (now - self.t[0]) + 0.01)
 
 
+class AdaptivePacer(Pacer):
+    """The live follower's pace (infrastructure, 2026-12-01): starts at `start` calls/s, halves on any Helius 429 (never
+    below `lo`) and adds 1/s for each clean minute (no 429), up to `hi`."""
+
+    def __init__(self, start=5, lo=1, hi=6, clean_s=60.0, clock=time.monotonic, sleep=time.sleep):
+        super().__init__(start, clock=clock, sleep=sleep)
+        self.lo, self.hi, self.clean_s = lo, hi, clean_s
+        self.calm_since = clock()
+
+    def on_429(self):
+        with self.lock:
+            self.per = max(self.lo, self.per // 2)
+            self.calm_since = self.clock()
+
+    def wait(self):
+        with self.lock:
+            steps = int((self.clock() - self.calm_since) // self.clean_s)
+            if steps > 0:
+                self.calm_since += steps * self.clean_s
+                self.per = min(self.hi, self.per + steps)
+        super().wait()
+
+
 # credits per call, from https://www.helius.dev/docs/billing/credits (read 2026-11-23)
 CREDITS = {"getTransactionsForAddress": None, "default": 1}
 
@@ -331,6 +356,7 @@ class Helius:
                 err = e
                 if "HTTP 429" in str(e):
                     self.r429.append(time.time())
+                    getattr(self.pace, "on_429", lambda: None)()     # an adaptive pace slows down
                     self._note(method, params, None, "429")
                 time.sleep(min(30, 2 ** i))
                 continue
@@ -338,6 +364,7 @@ class Helius:
                 code = (r["error"] or {}).get("code")
                 if code in (-32429, 429):
                     self.r429.append(time.time())
+                    getattr(self.pace, "on_429", lambda: None)()     # an adaptive pace slows down
                     self._note(method, params, None, "429")
                 err = RuntimeError(mask("%s error %s: %s" % (method, code, (r["error"] or {}).get("message"))))
                 if code in (-32429, 429, -32005, -32603):
@@ -353,6 +380,53 @@ class Helius:
 
 class CreditCap(RuntimeError):
     pass
+
+
+class FollowerBusy(CreditCap):
+    """The live follower logged a Helius 429: a research caller stops (handled like reaching its credit cap)."""
+
+
+def follower_429_since(t, path=None):
+    """True if the follower's call log has a 429 at or after time t (the last 200 kB are read)."""
+    p = Path(path or FOLLOWER_CALLS)
+    try:
+        with open(p, "rb") as f:
+            cut = max(0, p.stat().st_size - 200000)
+            f.seek(cut)
+            lines = f.read().splitlines()[1 if cut else 0:]   # a cut first line is partial
+    except OSError:
+        return False
+    for ln in reversed(lines):
+        try:
+            r = json.loads(ln)
+        except ValueError:
+            continue
+        if not isinstance(r, dict) or not isinstance(r.get("t"), (int, float)):
+            continue
+        if r["t"] < t:
+            return False                                      # the log is in time order: nothing newer below
+        if "429" in str(r.get("status")):
+            return True
+    return False
+
+
+def research_helius(rps, cap=None, since=None, path=None, every=5.0):
+    """A Helius client on the research key that raises FollowerBusy before any call once the live follower has logged a
+    429 at or after `since` (default: now), checked at most every `every` seconds."""
+    h = Helius(load_key(path or RESEARCH_KEY_FILE), rps=rps, cap=cap)
+    since = time.time() if since is None else since
+    state = {"at": -1e18}
+    inner = h.rpc
+
+    def rpc(method, params, tries=4):
+        now = time.time()
+        if now - state["at"] >= every:
+            state["at"] = now
+            if follower_429_since(since):
+                raise FollowerBusy("stopped: the C1 follower logged a Helius 429 (helius-calls.jsonl)")
+        return inner(method, params, tries)
+    h.rpc = rpc
+    return h
 
 
 # ---- transaction parsing ---------------------------------------------------------------------------------------------------

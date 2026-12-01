@@ -211,6 +211,9 @@ BOOKS = tuple((r, (r,), "screen") for r in R.POLICIES) + (("careful", LEARN, "ev
 DELAYED = {"migration": ("migration", "migrations.jsonl"), "migration_base": (None, "migrations.jsonl"),
            "moonshot": ("moonshot", "moonshots.jsonl"), "moonshot_base": (None, "moonshots.jsonl")}  # policy: (book, log)
 PRACTICE_DRAWDOWN_PCT = 15
+# Retired lines (docs/MEME.md s.23): no new shadow and no new practice buy; history, open items and their exits stay.
+RETIRED = dict.fromkeys(("hype", "breakout", "calm_aged", "dip_aged", "aged_liquid", "news", "careful", "migration",
+                         "migration_base", "moonshot", "moonshot_base", "quick"), "2026-12-01")
 
 
 def _book_ok(how, sc, veto):
@@ -807,6 +810,8 @@ def _run(now, fetch, demo=False):
         if now - pe["decided"] < M.FILL_AFTER_S:
             continue
         pending.remove(pe)
+        if pe["policy"] in RETIRED:
+            continue
         bname, logf = DELAYED[pe["policy"]]
         t = tracked.get(pe["key"]) or {}
         ok = now - pe["decided"] <= M.FILL_BY_S and pe["key"] in snap and t.get("px") and not _dead(t.get("liq"))
@@ -898,7 +903,7 @@ def _run(now, fetch, demo=False):
             why = why + ["strict check %s" % sc.get("strict", "unknown")] * (sc.get("strict") != "pass") + veto
         row.update(liq=t.get("liq"), v1h=f.get("v1h"), buyers=buyers, first_px=first, px=t.get("px"),
                    strict=sc.get("strict", "unknown"), veto=veto, why=why,
-                   yes=[n for n, y in dec.items() if y and safe])
+                   yes=[n for n, y in dec.items() if y and safe and n not in RETIRED])
         _append("migrations.jsonl", row)
         for name in row["yes"]:
             pending.append({"key": k, "policy": name, "decided": now, "screen": sc.get("verdict", "unknown"),
@@ -939,7 +944,8 @@ def _run(now, fetch, demo=False):
         if block:
             continue
         for name, yes in dec.items():
-            if yes and (k, name) not in waiting and (k, name) not in open_now and now >= t["cool"].get(name, 0):
+            if (yes and name not in RETIRED and (k, name) not in waiting and (k, name) not in open_now
+                    and now >= t["cool"].get(name, 0)):
                 pending.append({"key": k, "policy": name, "decided": now, "screen": sc.get("verdict", "unknown"),
                                 "strict": sc.get("strict", "unknown"), "veto": veto, "pilot": pilot,
                                 "f": {x: (round(y, 3) if isinstance(y, float) else y) for x, y in f.items()}})
@@ -990,7 +996,8 @@ def _run(now, fetch, demo=False):
             dec.update(dict.fromkeys(AT.POLICIES, False))
             _attention_error(s, now, err)
         for name, yes in dec.items():
-            if not yes or (k, name) in open_sh or now < t["cool"].get(name, 0) or not t.get("px") or _dead(t.get("liq")):
+            if (not yes or name in RETIRED or (k, name) in open_sh or now < t["cool"].get(name, 0) or not t.get("px")
+                    or _dead(t.get("liq"))):
                 continue
             shadows.append({"key": k, "symbol": t.get("symbol"), "chain": t["chain"], "policy": name, "ts": now,
                             "at": _iso(now), "px": t["px"], "screen": sc["verdict"], "checked": now,
@@ -1002,10 +1009,11 @@ def _run(now, fetch, demo=False):
                             **({"att": att, "dex": p.get("dexId")} if name in AT.POLICIES else {}), **RG.shadow_field(k)})
             out["shadows_opened"] += 1
         veto = R.vetoes(f, now - (t.get("last_promo") or -1e12) < 86400)
-        plan = [("main", acct, LEARN if pol in ("learn", "careful") else (pol,), "evidence" if pol == "careful" else "screen")] + [(n, books[n], rules, how)
-                                                                                    for n, rules, how in BOOKS]
+        main_how = "evidence" if pol == "careful" else "own" if pol == YL.POLICY else "screen"   # P10's own gate (s.21.1)
+        plan = [("main", acct, LEARN if pol in ("learn", "careful") else (pol,), main_how)] + [(n, books[n], rules, how)
+                                                                                    for n, rules, how in BOOKS if n not in RETIRED]
         for bn, ba, rules, how in plan:
-            fired = [r for r in rules if dec.get(r)]
+            fired = [r for r in rules if dec.get(r) and r not in RETIRED]
             cool = "paper" if bn == "main" else "paper:" + bn
             if (fired and _book_ok(how, sc, veto) and not st["meme_paused"] and k not in held[bn]
                     and len(ba["positions"]) < st["meme_max_open"] and now >= t["cool"].get(cool, 0) and t.get("px")
@@ -1445,7 +1453,7 @@ def _view_fresh():
             "screens": {v: sv.count(v) for v in ("pass", "fail", "unknown")},
             "discoveries": _count("discoveries.jsonl"),
             "books": practice,
-            "model_results": model_results,
+            "model_results": model_results, "retired": RETIRED,
             "model_min_per_slice": M.MIN_PER_SLICE,
             "distributions": {"boundaries": boundaries, "counts": distributions},
             "practice_drawdown": risk,
