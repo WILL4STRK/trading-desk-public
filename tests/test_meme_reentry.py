@@ -146,7 +146,7 @@ class CarefulTape(DeskCase):
                     return []
                 return super().__call__(url)
 
-        S.save(settings)
+        S.save({"meme_policy": "careful", **settings})       # N1 observes the careful book (s.12); yellow is the default since s.23
         api = Profiles()
         api.rug = {"score_normalised": 5, "risks": [], "topHolders": [{"owner": "w", "pct": 5}],
                    "markets": [{"pubkey": "POOL1", "lp": {"lpLockedPct": 100}}], "knownAccounts": {},

@@ -77,7 +77,7 @@ DEFAULTS = {
     "meme_position_pct": 20.0,       # of the account's value, per position
     "meme_max_open": 4,
     "meme_cost_pct": 3.5,            # round trip, half on each side, plus price impact
-    "meme_policy": "careful",        # careful | learn | auto | one rule by name
+    "meme_policy": "yellow",         # yellow (P10) | careful | learn | auto | one rule by name; retired rules buy nothing
     "meme_chains": ["solana", "base", "bsc", "ethereum"],
     "meme_search_new": True,         # also search DexScreener for pools under a day old (more new coins, same rules)
     "meme_news_words": [],           # news you are watching, e.g. "GTA 6 launch": coins named after it count as news
@@ -89,7 +89,7 @@ DEFAULTS = {
 
 MEME_CHAINS = ("solana", "base", "bsc", "ethereum")
 MEME_NTFY = ("off", "main", "all")
-MEME_POLICIES = ("careful", "learn", "auto", "hype", "breakout", "calm_aged", "dip_aged", "aged_liquid", "news")
+MEME_POLICIES = ("yellow", "careful", "learn", "auto", "hype", "breakout", "calm_aged", "dip_aged", "aged_liquid", "news")
 
 _RANGES = {
     "starting_balance": (1, 1e9), "risk_per_trade_pct": (0.1, 10), "max_daily_loss_pct": (0.2, 30),
