@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, urlparse
 
 from . import meme
 from . import memebot
+from . import memecf1
 from . import memecopy
 from . import memeseasons
 from . import memeterminal
@@ -100,6 +101,8 @@ def make_handler(desk, scheduler=None):
                     return self._send(200, memeterminal.view())
                 if u.path == "/api/meme/copycalls":         # read-only: the C1 follower's fast-path calls (calls.jsonl)
                     return self._send(200, memecopy.view())
+                if u.path == "/api/meme/cf1":               # read-only: CF1, filtered consensus (research/copy/cf1.py)
+                    return self._send(200, memecf1.view())
                 if u.path == "/api/meme/copychart":         # read-only: one call's coin candles and the calls on it
                     q = parse_qs(u.query)
                     try:

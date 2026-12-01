@@ -567,7 +567,7 @@ document.addEventListener("click", async e => {
     if (t.dataset.v === "journal") loadReview();
     if (t.dataset.v === "graph") loadGraph();
     if (t.dataset.v === "market") loadMarket();
-    if (t.dataset.v === "meme") { loadMeme(); loadMemebot(); }
+    if (t.dataset.v === "meme") { loadMeme(); loadMemebot(); loadMemeCF1(); }
     if (t.dataset.v === "terminal") TERMINAL.load();
   }
   else if (t.dataset.mivl) { MIVL = t.dataset.mivl; document.querySelectorAll("[data-mivl]").forEach(b => b.setAttribute("aria-pressed", b === t)); loadMemeChart(true); }
@@ -1119,6 +1119,24 @@ document.addEventListener("keydown", e => { const r = e.target.closest && e.targ
 
 // ---- Memebot tab: read-only view of the separate memecoin paper-research loop
 const ago = ts => { if (!ts) return "never"; const s = Math.max(0, Date.now() / 1000 - ts); return s < 90 ? Math.round(s) + " s ago" : s < 5400 ? Math.round(s / 60) + " min ago" : s < 172800 ? Math.round(s / 3600) + " h ago" : Math.round(s / 86400) + " days ago"; };
+async function loadMemeCF1() {
+  let d; try { d = await api("/api/meme/cf1"); } catch (e) { $("#m-cf1").innerHTML = `<div class="callout bad">${esc(e.message)}</div>`; return; }
+  const L = d.lines || {}, x = L.cf1 || {}, rm = d.removed || {}, ff = d.first_fail || {}, w = d.why || {}, r = d.rules || {}, k = d.kept || {}, n = x.n || 0;
+  const row = (label, value) => `<div class="mm-funnel-row"><div class="mm-funnel-stat"><span>${label}</span><b class="num">${value}</b></div></div>`;
+  const line = s => `${pctS((s || {}).mean)} · n=${(s || {}).n || 0} · ${(s || {}).coins || 0} coins${((s || {}).n || 0) < 30 ? " · too few" : ""}`;
+  const state = d.running ? "Running" : d.heartbeat ? "Stopped (no heartbeat for 2 min)" : "Not started";
+  const names = {age: "pool under 30 min", no_seller: "a caller sold", no_rug: "creator rug record", can_sell: "can't-sell", liquidity: "liquidity under $5k"};
+  $("#m-cf1").innerHTML = row("Status", `${state}${d.telegram ? " · Telegram on" : ""}`)
+    + row("Signals", `${d.signals || 0} · entered ${d.entered || 0} · missed ${d.missed || 0} · no price ${d.no_price || 0} · ${d.open || 0} open`)
+    + row("Kept: CF1 / age only / all", `${k.cf1 || 0} / ${k.age_only || 0} / ${k.unfiltered || 0}`)
+    + Object.keys(names).map(f => row("Removed: " + names[f], `${rm[f] || 0} (first ${ff[f] || 0})`)).join("")
+    + row("Can't-sell blocked · unknown", `${w.can_sell_blocked || 0} · ${w.can_sell_unknown || 0}`)
+    + row("Closed CF1 trades", `${n} · median ${pctS(x.median)} · win ${x.win_pct == null ? "–" : x.win_pct + "%"}`)
+    + row("CF1 net mean", line(x))
+    + row("a · Every signal (must beat)", line(L.unfiltered))
+    + row("b · Age filter only", line(L.age_only))
+    + `<p class="mm-source">Paper. ${r.n ?? 5} C1 wallets first-buy a coin within 10 min ([COPY NOW]); CF1 enters only if the pool is ≥ ${r.min_age_min ?? 30} min old, no calling wallet sold, the creator has no rug record, the can't-sell check is clear and liquidity ≥ $${(r.min_liq ?? 5000) / 1000}k. $${r.size ?? 20}, 3.5% cost plus impact. Exits ${r.stop ?? -15}% / +${r.target ?? 30}% / ${r.hold_min ?? 60} min, liquidity halved, dead pool −100%. Filter values were picked after two bad calls and are untested. ${x.slices_pos || 0} / 4 slices positive · looks: ${(d.looks || []).map(l => l.n + (l.pass ? " pass" : " no")).join(", ") || "none"}. Rule in docs/MEME.md §24.</p>`;
+}
 async function loadMemebot() {
   let d; try { d = await api("/api/memebot"); } catch (e) { $("#mb-body").innerHTML = `<div class="callout bad">${esc(e.message)}</div>`; return; }
   if (!d.found) { $("#mb-body").innerHTML = `<div class="empty"><b>Memebot folder not found</b>${esc(d.hint)}${d.dir ? `<br><span class="num">Looked in: ${esc(d.dir)}</span>` : ""}</div>`; return; }
@@ -1144,7 +1162,7 @@ async function loadMemebot() {
     ${L.text ? `<h2 class="section-title">Full loop log</h2><div class="card"><details><summary>Show LOOP_LOG.md</summary><pre style="white-space:pre-wrap;font-size:13px;margin:10px 0 0">${esc(L.text)}</pre></details></div>` : ""}
     <p class="foot-note">Reading ${esc(d.dir)}. Refreshes every 30 seconds while this tab is open.</p>`;
 }
-setInterval(() => { if ($("#v-meme").classList.contains("on") && !document.hidden) { loadMeme(); loadMemebot(); } }, 30000);
+setInterval(() => { if ($("#v-meme").classList.contains("on") && !document.hidden) { loadMeme(); loadMemebot(); loadMemeCF1(); } }, 30000);
 
 async function congress(refresh) { try { const d = await api("/api/congress" + (refresh ? "?refresh=1" : ""));
   $("#congress").innerHTML = d.filings.length ? `<ul class="plain">${d.filings.map(f => `<li><span class="num">${esc(f.filed)}</span> <b>${esc(f.name)}</b> ${f.url ? `<a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${esc(f.type)}</a>` : esc(f.type)}</li>`).join("")}</ul>` : `<div class="empty">${esc(d.error || "No filings found for the members in your settings.")}</div>`; } catch (err) { toast(err.message, true); } }
