@@ -43,6 +43,7 @@ import time
 from pathlib import Path
 
 from research.copy import common as C
+from research.copy import follow as FW
 
 PUMP = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P"
 TRADE_DISC = bytes([189, 219, 127, 211, 78, 230, 97, 238])     # pump.fun TradeEvent (idl/pump.json)
@@ -59,6 +60,8 @@ DIGEST_MAX = 10                # coins listed in one digest
 DIGESTS = "digests.jsonl"      # one line per digest slot that had first buys (pushed or not)
 TERMINAL_URL = "http://127.0.0.1:8790/"   # the desk's Terminal (opens on this PC only)
 PAUSED = "fast-paused.json"    # present = the fast path stays off, across restarts, until a person deletes it
+QUEUE_MAX = 500                # notifications waiting for the worker; a full queue drops its oldest (counted)
+QUEUE_STALE_S = 30.0           # a notification older than this at dequeue is dropped unread: a late alert is no alert
 BUSY_S = 60.0                  # the paper follower had a Helius 429 this recently: the fast path makes no Helius call
 FOLLOWER_HOLD_S = 5.0          # a follower-seen call waits this long, so the fast path's earlier sighting of the same
                                # transaction (if any) is the one kept
@@ -506,7 +509,9 @@ class FastPath:
         self.dropped = {r["call"] for r in read_rows(self.drops_path)}
         self.first_buys = {(r["tag"], r["mint"]) for r in rows if r["side"] == "buy"}   # push filter (see call())
         self.pending = {}                               # sig -> [call row] awaiting the confirmed pipeline
-        self.q = queue.Queue()
+        self.q = queue.Queue(maxsize=QUEUE_MAX)
+        self.q_dropped = {"stale": 0, "overflow": 0, "paused": 0}
+        self.q_logged = dict(self.q_dropped)
         self.tg = tg                                    # tg(title, message): queue one Telegram message (Telegram), or None
         self.cant_sell_fn = cant_sell                   # cant_sell(mint) -> reasons ([] clear, None unknown), or None
         self.cs_cache = {}                              # mint -> (t, reasons) of known answers
@@ -521,11 +526,13 @@ class FastPath:
     # -- one notification
     def on_notification(self, wallet, value, t_seen):
         """value = logsNotification result.value {signature, err, logs}. Returns the call rows written."""
-        if wallet not in self.who or value.get("err") is not None or not value.get("signature"):
+        if self.paused or wallet not in self.who or value.get("err") is not None or not value.get("signature"):
             return []
         sig = value["signature"]
         swaps = [dict(t, src="logs") for t in swaps_from_logs(value.get("logs"), wallet)]
         if not swaps:
+            if FW.no_token_program(value.get("logs")):   # no token balance moved: no swap, no read (the follower's filter)
+                return []
             if self.busy():                             # the paper follower comes first: no call for this swap
                 self.log("fast: skipped %s (Helius busy)" % sig[:8])
                 return []
@@ -788,8 +795,51 @@ class FastPath:
                                % (title, why, PAUSED, C.ALERT_DISCLAIMER))
             if "429" in str(status):
                 C.ntfy_block("DUET", status, now, C.retry_after_s(status))
+        self.drain()
         self.log("fast path paused: %s (push: %s)" % (why, status))
         return status
+
+    # -- the notification queue (one worker, so it is bounded and stale items are dropped unread)
+    def enqueue(self, wallet, value, t_seen):
+        if self.paused:
+            self.q_dropped["paused"] += 1
+            return
+        while True:
+            try:
+                self.q.put_nowait((wallet, value, t_seen))
+                return
+            except queue.Full:
+                try:
+                    self.q.get_nowait()
+                    self.q_dropped["overflow"] += 1
+                except queue.Empty:
+                    pass
+
+    def next_item(self, timeout=1.0):
+        """The next notification still under QUEUE_STALE_S old, or None; older ones are dropped and counted."""
+        while True:
+            try:
+                item = self.q.get(timeout=timeout) if timeout else self.q.get_nowait()
+            except queue.Empty:
+                return None
+            if self.clock() - item[2] <= QUEUE_STALE_S:
+                return item
+            self.q_dropped["stale"] += 1
+
+    def drain(self):
+        """Empty the queue with no read (on pause)."""
+        while True:
+            try:
+                self.q.get_nowait()
+                self.q_dropped["paused"] += 1
+            except queue.Empty:
+                return
+
+    def log_drops(self):
+        if self.q_dropped != self.q_logged:
+            new = {k: self.q_dropped[k] - self.q_logged[k] for k in self.q_dropped}
+            self.log("fast queue: dropped %s since the last note (totals %s)" % (new, self.q_dropped))
+            self.q_logged = dict(self.q_dropped)
 
     # -- dropped follow-ups
     def check_dropped(self, now=None):
@@ -823,12 +873,13 @@ class FastPath:
 
     # -- threads
     def worker(self, stop):
-        last_sol = 0.0
+        last_sol = last_drops = 0.0
         while not stop.is_set():
-            try:
-                w, v, t_seen = self.q.get(timeout=1.0)
-            except queue.Empty:
-                w = None
+            item = self.next_item()
+            w, v, t_seen = item if item else (None, None, None)
+            if self.clock() - last_drops >= 60:
+                last_drops = self.clock()
+                self.log_drops()
             if w:
                 try:
                     self.on_notification(w, v, t_seen)
@@ -894,7 +945,7 @@ class FastStream(threading.Thread):
                     v = (p.get("result") or {}).get("value") or {}
                     w = subs.get(p.get("subscription"))
                     if w:
-                        self.fast.q.put((w, v, t_seen))
+                        self.fast.enqueue(w, v, t_seen)
             except Exception as e:
                 self.log("fast stream: %s; reconnect in %d s" % (C.mask(e), back))
             finally:

@@ -15,6 +15,7 @@ $outLog   = Join-Path $chome 'follow.out.log'
 $alertLog = 'C:\Trading\logs\copy-watchdog.log'
 $pidF     = Join-Path $chome 'follow.pid'
 $beatMin  = 5           # follower heartbeat (state.json) older than this: ALERT
+$lagMax   = 60          # C1 detection lag p90 (state.json c1_lag, last 10 min) above this, in seconds: ALERT
 New-Item -ItemType Directory -Path $chome, (Split-Path $alertLog) -Force | Out-Null
 
 function Stamp { (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm:ss') + 'Z' }
@@ -50,6 +51,10 @@ function Invoke-Watch {
         $beatAge = [math]::Round(([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - [double]$st.heartbeat) / 60, 1)
         if ($beatAge -gt $beatMin) { $alerts += "heartbeat $beatAge min old" }
     } elseif ($alive) { $alerts += 'running but no state.json heartbeat yet' }
+    # alive is not enough (2026-12-01 18:51-19:58, MEME 19.11): C1 detection lag p90 over the last 10 min
+    if ($st -and $st.c1_lag -and $st.c1_lag.p90 -ne $null -and [double]$st.c1_lag.p90 -gt $lagMax) {
+        $alerts += "C1 detection lag p90 $($st.c1_lag.p90) s over $($st.c1_lag.n) detections in 10 min (limit $lagMax s)"
+    }
     $c = if ($st) { $st.counts } else { $null }
     $open = if ($st) { @($st.positions.PSObject.Properties | Where-Object { -not $_.Value.closed }).Count } else { -1 }
     $line = "{0} {1} pid={2} alive={3} beat_min={4} buys={5} closes={6} missed={7} open={8} credits={9}" -f `
