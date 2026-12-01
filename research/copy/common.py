@@ -358,6 +358,8 @@ class Helius:
                     self.r429.append(time.time())
                     getattr(self.pace, "on_429", lambda: None)()     # an adaptive pace slows down
                     self._note(method, params, None, "429")
+                else:
+                    self._note(method, params, None, "error")
                 time.sleep(min(30, 2 ** i))
                 continue
             if "error" in r:
@@ -366,6 +368,8 @@ class Helius:
                     self.r429.append(time.time())
                     getattr(self.pace, "on_429", lambda: None)()     # an adaptive pace slows down
                     self._note(method, params, None, "429")
+                else:
+                    self._note(method, params, None, "error")
                 err = RuntimeError(mask("%s error %s: %s" % (method, code, (r["error"] or {}).get("message"))))
                 if code in (-32429, 429, -32005, -32603):
                     time.sleep(min(30, 2 ** i))

@@ -33,6 +33,22 @@ POSITION_EVERY = 30.0
 SETTINGS_EVERY = 3600.0
 PING_EVERY = 30.0
 SEEN_KEEP = 20000
+SAVE_EVERY_S = 1.0             # state.json (about 3 MB) at most once a second, and on exit (19.10)
+ASK_EVERY_S = 1.0              # DexScreener re-asks for copies waiting on a price, at most once a second (19.10)
+LAG_WINDOW_S = 600.0           # C1 detection lag p90 over this window, for the watchdog (state.json c1_lag)
+
+
+class Every:
+    """Calls fn at most once every `s` seconds; force=True calls it now (on exit)."""
+
+    def __init__(self, s, fn, clock=time.time):
+        self.s, self.fn, self.clock, self.last = s, fn, clock, None
+
+    def __call__(self, force=False):
+        now = self.clock()
+        if force or self.last is None or now - self.last >= self.s:
+            self.last = now
+            self.fn()
 
 
 # ---- the frozen lists -> who we follow ---------------------------------------------------------------------------------------
@@ -223,6 +239,8 @@ class Engine:
         self.alerter = alerter(self.state, self.alerts_log) if alerter else None
         self._fill_rows = {r["id"]: r for r in self.fills.rows()}
         self.last_pos_check = 0.0
+        self.last_ask = None
+        self.c1_lags = []                               # (t_det, lag) of C1 detections, for the watchdog
 
     def _load(self):
         if self.state_path.exists():
@@ -238,6 +256,10 @@ class Engine:
         self.state["seen"] = self.state["seen"][-SEEN_KEEP:]
         self.state["errors"] = self.state["errors"][-50:]
         self.state["heartbeat"] = self.clock()
+        cut = self.clock() - LAG_WINDOW_S
+        self.c1_lags = [x for x in self.c1_lags if x[0] >= cut]
+        lags = sorted(x[1] for x in self.c1_lags)
+        self.state["c1_lag"] = {"n": len(lags), "p90": round(lags[int(len(lags) * 0.9)], 1) if lags else None}
         C.atomic_write(self.state_path, json.dumps(self.state, sort_keys=True))
 
     def count(self, k):
@@ -263,6 +285,8 @@ class Engine:
         roles = [r for r in self.roles.get(s["wallet"], []) if s["ts"] is not None and s["ts"] >= r["start"]]
         if not roles:
             return
+        if lag is not None and any(r["arm"] == "C1" for r in roles):
+            self.c1_lags.append((t_det, lag))
         self.events.add(dict(s, id=eid, t_det=t_det, lag=lag, missed=missed, roles=[r["arm"] for r in roles],
                              tags=[r["tag"] for r in roles], clusters=[r["cluster"] for r in roles]))
         if missed:
@@ -336,7 +360,10 @@ class Engine:
             for l in replay:
                 self._apply(l, self._fill_rows[l["id"]])
             need = [l for l in due if l not in replay]
-            px = self.prices([l["mint"] for l in need]) if need else {}
+            ask = bool(need) and (self.last_ask is None or now - self.last_ask >= ASK_EVERY_S)
+            if ask:
+                self.last_ask = now
+            px = self.prices([l["mint"] for l in need]) if ask else {}
             for l in need:
                 q = px.get(l["mint"])
                 if q and q.get("px") and q["t"] >= l["due"]:
@@ -565,6 +592,20 @@ CALLS = None                   # the call book (fastpath.FastPath) when run with
 TOKEN_PROGRAMS = ("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb")
 
 
+def one_pass(h, eng, roles, item, log):
+    """One main-loop pass: the queued item (a back-fill or a notification), then due fills and position checks. The
+    state save is paced separately (Every(SAVE_EVERY_S, eng.save))."""
+    if item:
+        kind, v = item
+        if kind == "backfill":
+            backfill(h, eng, roles, log)
+        elif kind == "sig":
+            sig, w, logs = v
+            on_sig(h, eng, sig, logs, log)
+            eng.state["last_sig"][w] = sig
+    eng.tick()
+
+
 def no_token_program(logs):
     """True only when a notification's logs are complete and show no SPL Token (or Token-2022) program: then no token
     balance moved, so the transaction holds no swap and getTransaction is skipped. Missing or truncated logs: read it."""
@@ -729,7 +770,7 @@ def call_logger(path, who, until, clock=time.time):
 
     def on_call(method, params, result, status):
         now = clock()
-        if now > until:
+        if now > until and status == "ok":             # 429s and errors are always logged: research stops on them
             return
         row = {"t": round(now, 3), "who": who, "method": method, "status": status}
         if method == "getTransaction" and status == "ok":
@@ -787,18 +828,13 @@ def run(home=C.HOME, fast_alerts=False):
         global CALLS
         CALLS = fast[0]
     try:
+        saver = Every(SAVE_EVERY_S, eng.save)
         while True:
             try:
-                kind, v = q.get(timeout=1.0)
+                item = q.get(timeout=1.0)
             except queue.Empty:
-                kind = None
-            if kind == "backfill":
-                backfill(h, eng, roles, log)
-            elif kind == "sig":
-                sig, w, logs = v
-                on_sig(h, eng, sig, logs, log)
-                eng.state["last_sig"][w] = sig
-            eng.tick()
+                item = None
+            one_pass(h, eng, roles, item, log)
             eng.state["credits"] = h.credits
             eng.state["helius_429"] = recent_429(h, fast[3] if fast else None)
             if guard and time.time() - guard_at >= 60:      # the paper follower first: a breach turns the fast path off
@@ -809,8 +845,12 @@ def run(home=C.HOME, fast_alerts=False):
                     fast[0].pause(why)                  # the stream stops; follower calls and digests go on
                     fast[1].stop.set()
                     guard = None
-            eng.save()
+            saver()
     finally:
+        try:
+            eng.save()
+        except Exception as e:
+            log("save on exit: %s" % C.mask(e))
         st.stop.set()
         if fast:
             if fast[1]:
