@@ -532,12 +532,12 @@ class FastPath:
             if r["side"] == "buy" and r.get("first_buy"):
                 self.coin_buys.setdefault(r["mint"], []).append((r.get("t_chain") or r["t_push"], r["tag"]))
         self.sold_tags = {}                             # mint -> {tag} that sold the coin after its own buy call (rug filter)
-        bought = set()
-        for r in rows:
+        self.bought = set()                             # (tag, mint) with a BUY call row written, any size, first or not, dropped or not
+        for r in rows:                                  # the same two updates as call() makes, in file order
             k = (r["tag"], r["mint"])
             if r["side"] == "buy":
-                bought.add(k)
-            elif k in bought:
+                self.bought.add(k)
+            elif k in self.bought:
                 self.sold_tags.setdefault(r["mint"], set()).add(r["tag"])
         self.nows_path = self.home / NOWS
         self.consensus = Consensus(consensus_n, last={r["mint"]: r["t_chain"] for r in read_rows(self.nows_path)})
@@ -595,8 +595,6 @@ class FastPath:
         own = s["sol"] / s["tokens"]                    # SOL per token, the wallet's own swap
         buy = self.open_buy.get((tag, mint)) if s["side"] == "sell" else None
         since = round((own / buy["own_px_sol"] - 1) * 100, 2) if buy and buy.get("own_px_sol") else None
-        if buy:
-            self.sold_tags.setdefault(mint, set()).add(tag)
         sym =(self.symbol(mint) if not (follower or self.busy()) else None) or mint[:6]
         sol_usd = self.sol_usd()
         rug = None
@@ -652,6 +650,9 @@ class FastPath:
         self.ids.add(cid)
         if s["side"] == "buy":
             self.open_buy[(tag, mint)] = row
+            self.bought.add((tag, mint))
+        elif (tag, mint) in self.bought:                # not open_buy: check_dropped() deletes from that, the restart rebuild cannot
+            self.sold_tags.setdefault(mint, set()).add(tag)
         if not follower:
             self.pending.setdefault(sig, []).append(row)
         if tg_msg:                                      # Telegram: filtered first buys and their sells (TG_MIN_SOL)

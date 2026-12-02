@@ -343,6 +343,24 @@ class TelegramTiers(Digest):
         fp.sold_tags[coin(50)].add("C1-04")
         self.assertEqual(fp.sold_warn(coin(50), eight), "⚠️ 4 of 8 callers already sold")
 
+    def test_live_and_rebuilt_sold_tags_match(self):
+        fp = self.make(5)
+        a, b = coin(60), coin(61)
+        self.trade(fp, 0, a, 1, 1.2)                                 # C1-01 buys a (first buy)
+        self.clk.t += 5
+        self.trade(fp, 0, a, 2, 0.2)                                 # ... and again, small and not a first buy
+        self.trade(fp, 1, a, 3, 0.4, buy=False)                      # C1-02 sells a without any buy call: not counted
+        self.trade(fp, 1, b, 4, 1.2)                                 # C1-02 buys b
+        fp.open_buy.pop(("C1-02", b))                                # what check_dropped() does to a call that never landed
+        self.trade(fp, 1, b, 5, 1.0, buy=False)                      # C1-02 sells b: counted, as the rebuild counts it
+        self.trade(fp, 2, a, 6, 0.3)                                 # C1-03 buys a, sells a
+        self.trade(fp, 2, a, 7, 0.4, buy=False)
+        self.trade(fp, 0, a, 8, 0.5, buy=False)                      # C1-01 sells a
+        self.assertEqual(fp.sold_tags, {a: {"C1-01", "C1-03"}, b: {"C1-02"}})
+        rebuilt = self.make(5)                                       # same folder: rebuilt from calls.jsonl
+        self.assertEqual(rebuilt.sold_tags, fp.sold_tags)
+        self.assertEqual(rebuilt.bought, fp.bought)
+
     def test_the_settings(self):
         self.assertEqual((FP.TG_MIN_SOL, FP.STRONG_WALLETS, FP.STRONG_WINDOW_S, FP.STRONG_TOP_SOL, FP.STRONG_MIN_LIQ),
                          (1.0, 3, 600.0, 2.0, 5000.0))
