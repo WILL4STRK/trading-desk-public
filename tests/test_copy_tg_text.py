@@ -56,23 +56,108 @@ class DexMcap(unittest.TestCase):
         pair = lambda m, **kw: dict({"baseToken": {"address": m, "symbol": "X"}, "quoteToken": {"address": C.SOL_MINT},
                                      "priceUsd": "0.5", "priceNative": "0.0025", "liquidity": {"usd": 1000}, "pairAddress": "p"}, **kw)
         a, b, c = coin(1), coin(2), coin(3)
-        rows = [pair(a, marketCap=120000, fdv=150000), pair(b, fdv=150000), pair(c)]
+        rows = [pair(a, marketCap=120000, fdv=150000, dexId="pumpswap"), pair(b, fdv=150000), pair(c)]
         got = F.dex_prices([a, b, c], http=lambda url: rows, clock=lambda: 5.0)
         self.assertEqual([got[m]["mcap"] for m in (a, b, c)], [120000, 150000, None])
-        self.assertEqual({k: v for k, v in got[a].items() if k != "mcap"},
+        self.assertEqual([got[m]["dex"] for m in (a, b, c)], ["pumpswap", None, None])
+        self.assertEqual({k: v for k, v in got[a].items() if k not in ("mcap", "dex")},
                          {"px": 0.5, "liq": 1000, "native": 0.0025, "pool": "p", "symbol": "X", "t": 5.0})
+
+
+class PumpLink(unittest.TestCase):
+    """https://pump.fun/coin/<mint> on its own line under the DexScreener link, only for pump.fun coins."""
+
+    def msgs(self, mint, dex):
+        return [FP.tg_text("normal", "C1-01", "buy", "S", mint, 1.0, 0.001, liq=1.0, dex=dex, t=0),
+                FP.tg_text(None, "C1-01", "sell", "S", mint, 1.0, 0.001, since=5.0, dex=dex, t=0),
+                FP.tg_text("normal", None, "buy", "S", mint, 0, 0.001, liq=1.0, n_wallets=3, now=True, dex=dex, t=0)]
+
+    def test_pump_coins_get_the_line(self):
+        for mint, dex in (("AbCdpump", None), ("AbCdpump", "raydium"), ("AbCd", "pumpfun"), ("AbCd", "pumpswap")):
+            for m in self.msgs(mint, dex):
+                lines = m.split("\n")
+                i = lines.index("https://dexscreener.com/solana/" + mint)
+                self.assertEqual(lines[i + 1], "https://pump.fun/coin/" + mint, (mint, dex))
+
+    def test_other_coins_do_not(self):
+        for dex in (None, "raydium", "meteora"):
+            for m in self.msgs("AbCdPumpX", dex):
+                self.assertNotIn("pump.fun", m)
+
+
+class NoTimeZoneData(unittest.TestCase):
+    """tzdata missing: importing still works, and the time shows in UTC only."""
+
+    def test_import_and_message_without_tzdata(self):
+        import subprocess
+        import sys
+        code = ("import zoneinfo\n"
+                "def boom(*a, **k):\n"
+                "    raise zoneinfo.ZoneInfoNotFoundError('No time zone found with key America/New_York')\n"
+                "zoneinfo.ZoneInfo = boom\n"
+                "from research.copy import fastpath as FP\n"
+                "assert FP.NEW_YORK is None\n"
+                "print(FP.tg_text('normal', 'C1-01', 'buy', 'S', 'M', 1.0, 0.001, liq=1.0, t=1796185867.0).split(chr(10))[-1])\n")
+        root = Path(__file__).resolve().parents[1]
+        out = subprocess.run([sys.executable, "-X", "utf8", "-c", code], cwd=root, capture_output=True, text=True,
+                             encoding="utf-8", timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(out.stdout.strip(), "🕒 04:31:07Z")
+
+    def test_built_falls_back_when_the_zone_fails(self):
+        class Broken(datetime.tzinfo):
+            def utcoffset(self, dt):
+                raise ValueError("bad zone data")
+        t = utc(2026, 12, 2, 4, 31, 7)
+        with mock.patch.object(FP, "NEW_YORK", Broken()):
+            self.assertEqual(FP._built(t), "🕒 04:31:07Z")
+        with mock.patch.object(FP, "NEW_YORK", None):
+            self.assertEqual(FP._built(t), "🕒 04:31:07Z")
+
+    def test_logged_once(self):
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+        logs = []
+        with mock.patch.object(FP, "NEW_YORK", None), mock.patch.object(FP, "_TZ_LOGGED", [False]):
+            for _ in range(2):
+                FP.FastPath(d, {}, lambda m, p: None, lambda t, m: "sent", lambda ms: {}, lambda refresh=False: 200.0,
+                            lambda m: None, lambda s: True, logs.append)
+        self.assertEqual([x for x in logs if "America/New_York" in x],
+                         ["telegram: time zone America/New_York unavailable; Telegram times show UTC only"])
 
 
 class TelegramLive(Digest):
     """The same calls through FastPath: buy, sell and [COPY NOW] carry mcap and the build time; ntfy and files do not change."""
 
-    def make(self, n_wallets, liq=25000.0, cant=None, rug=None, mcap=None):
+    def make(self, n_wallets, liq=25000.0, cant=None, rug=None, mcap=None, dex=None):
         fp = TI.TelegramTiers.make(self, n_wallets, liq=liq, cant=cant, rug=rug)
         prices = fp.prices
-        fp.prices = lambda ms: {m: dict(v, mcap=mcap) for m, v in prices(ms).items()} if mcap is not None else prices(ms)
+        extra = dict({} if mcap is None else {"mcap": mcap}, **({} if dex is None else {"dex": dex}))
+        fp.prices = lambda ms: {m: dict(v, **extra) for m, v in prices(ms).items()}
         return fp
 
     trade = TI.TelegramTiers.trade
+
+    def pump_run(self, dex):
+        fp = self.make(3, dex=dex)
+        fp.consensus = FP.Consensus(3, last=fp.consensus.last)
+        a = coin(43)
+        for i in range(3):
+            self.trade(fp, i, a, i + 1, 1.0)
+            self.clk.t += 60
+        self.trade(fp, 0, a, 9, 1.5, buy=False)
+        self.assertEqual(len(self.got), 5)                           # 3 buys, the [COPY NOW], the sell
+        return a
+
+    def test_pump_line_from_the_reads_dex_id(self):
+        a = self.pump_run("pumpswap")
+        for m in self.got:
+            lines = m.split("\n")
+            self.assertEqual(lines[lines.index("https://dexscreener.com/solana/" + a) + 1], "https://pump.fun/coin/" + a)
+
+    def test_no_pump_line_for_other_coins(self):
+        self.pump_run("raydium")
+        self.assertFalse(any("pump.fun" in m for m in self.got))
 
     def test_buy_sell_and_copy_now_lines(self):
         fp = self.make(3, mcap=250000.0)
