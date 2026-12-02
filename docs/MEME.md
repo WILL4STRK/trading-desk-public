@@ -1946,3 +1946,38 @@ sample (the very first buyers of the busiest pools, snipers and bots, dominate i
 20 runners a day will be met rarely. That is accepted as the price of the free plan; the list stays an input for a later
 pre-registered study and never a result. Any change to this section after a result is seen is logged in docs/CHANGES.md and
 restarts the ledger.
+
+### 26.1b Amendment, 2026-12-02 (after the first Alchemy dry run, before any scan candidate data exists): pace, page cap, one retry
+
+**Why.** The one-day dry run of 26.1.D (scan day 2026-12-01, a tool test, 0 candidates, never part of the series) showed, as tool
+numbers: about 11 % of calls answered HTTP 429 at the pace of 26.1.B (590 of 5,472), 5 of 20 processed runners were dropped
+for persistent 429s, 4 of 20 were dropped because the pool was not reached in 30 pages, and the day used 218,880 of 400,000 CU. So
+the pace and the page cap, not the CU cap, limited the day. No wallet, candidate or P&L from that run is used, and the run stays a
+tool test. This amendment changes only what it names; 26 and 26.1 hold otherwise. The CU figures in `cu.json` stay **unverified**
+until the user's dashboard readings are entered, and a real run still refuses to start before that.
+
+**T26.1b.** The author time of the commit that adds this heading (read from git). The code changes, the tests, the second dry run
+and every scan output come after it.
+
+**26.1b.A Pace (replaces the pace rule of 26.1.B).** At most **min(1.5, 0.4 x cups / max(`cu_sig`, `cu_tx`))** requests a second,
+one process. 1.5 is the cap until the dashboard's CU/s limit is known; once `cups` is verified, 40 % of it applies if that is lower. At
+the provisional figures (cups 300, 40 CU) the second term is 3.0, so the pace is 1.5. A 429 is still never a reason to raise the pace.
+
+**26.1b.B Page cap (replaces the 30 of 26.1.C item 2 and of the per-coin cap in 26.1.B).** A pool is paged back at most **60** pages
+(1,000 signatures a page). The per-coin cap is `60 x cu_sig + 500 x cu_tx` CU. A runner whose pool is **not reached in 60 pages is
+excluded and counted** (`dropped_history`), is **not retried**, and the day's summary lists each one (mint and pool), so the reader
+sees which runners the rule removes. Heavy pools are removed by this rule, by cost, and that is a bias stated in 26.F and 26.1.E.
+
+**26.1b.C One retry for persistent failures.** A runner dropped because a call still failed after the retries of 26.C (not a
+`provider_stop`, which ends the run) is marked `failed_once` and is **retried once, on the next scan day**, after that day's own
+runners and in addition to that day's 20, inside the same CU caps and pace. If it fails again it is `dropped_fail` for good and counted.
+A retry that the day's cap cuts off is not a retry made: it stays `failed_once` and is carried to the following day. The summary
+counts runners failed once, retried, recovered, and dropped for good.
+
+**26.1b.D Unchanged.** At most **20 runners a day** in SHA-256(mint) order; the day cap (0.4 x M / 30), the phase 2 share (75 %), the
+CU caps, the early window (400 + 100), 20 wallet histories a day, all rules of 26.A and the outputs of 26.D.
+
+**26.1b.E Second dry run.** One more hand dry run, **scan day 2026-11-30**, into its own folder
+(`C:\Trading\research\scan\alchemy-dry2\dryrun\`), with the final code, as a **tool test only**, never candidates or results. It is
+reported with: calls and the 429 share (the user's aim is under 2 %; if it is higher, it is reported as higher), CU booked by type
+and phase, runners processed, done, dropped by kind (listed), failed once, and the CU the user reads on the dashboard for its window.
