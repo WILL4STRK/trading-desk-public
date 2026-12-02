@@ -1,4 +1,4 @@
-# S1 daily Chainstack scan (docs/MEME.md section 26): scans the previous UTC day. Runs ONLY from the pinned clone
+# S1 daily Alchemy scan (docs/MEME.md section 26): scans the previous UTC day. Runs ONLY from the pinned clone
 # C:\Trading\scan\repo (detached), never from the live desk folder. One run at a time (mutex, plus scan.lock inside scan.py).
 $ErrorActionPreference = 'Continue'
 $repo = 'C:\Trading\scan\repo'

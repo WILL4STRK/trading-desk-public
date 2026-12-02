@@ -1,10 +1,11 @@
-"""S1 daily wallet-candidate scan on Chainstack (docs/MEME.md section 26). Research only: candidates, no order path, no Helius.
+"""S1 daily wallet-candidate scan on Alchemy (docs/MEME.md section 26 as amended by 26.1). Research only: candidates, no order path, no Helius.
 
     python research/scan/scan.py run [--day YYYY-MM-DD] [--dry]     scan one UTC day (default: yesterday); --dry writes to dryrun/
     python research/scan/scan.py status
 
-The rules are section 19.A's (research/copy/discover.py is reused). Chainstack: getSignaturesForAddress and getTransaction only,
-at most 4 requests a second and 60,000 request units a day. The endpoint comes from C:\\Trading\\secrets\\chainstack.url and is
+The rules are section 19.A's (research/copy/discover.py is reused), narrowed by 26.1: the pool address only, its first 400
+transactions plus up to 100 before the run, at most 20 runners and 20 wallet histories a day. Alchemy: getSignaturesForAddress and
+getTransaction only; the budget is a formula of cu.json's four figures. The endpoint comes from C:/Trading/secrets/alchemy.url and is
 masked everywhere. Output: candidates-YYYY-MM-DD.jsonl and summary-YYYY-MM-DD.json in the scan folder.
 """
 import argparse
@@ -28,20 +29,26 @@ from research.copy import common as C
 from research.copy import discover as D
 
 ROOT = Path(os.environ.get("SCAN_HOME", r"C:\Trading\research\scan"))
-URL_FILE = C.SECRETS / "chainstack.url"
+URL_FILE = C.SECRETS / "alchemy.url"
+CU_FILE = ROOT / "cu.json"
 DESK_FILE = Path(os.environ.get("SCAN_DESK_FILE", r"C:\Users\Willr\trading-desk\data\accounts\meme\discoveries.jsonl"))
 
-DAILY_CAP = 60_000          # 26.C request units a day
-PHASE2_CAP = 45_000         # early buyers of runners; phase 3 (candidate histories) gets the rest
-COIN_CAP = 6_000            # one coin in phase 2
-RPS = 4
+# 26.1.B: the budget is a formula of four dashboard figures (cu.json); these shares and caps are the rule
+DAY_SHARE = 0.4             # day cap = DAY_SHARE x monthly free CU / 30
+PHASE2_SHARE = 0.75         # early buyers of runners; phase 3 (wallet histories) gets the rest
+PACE_SHARE = 0.5            # requests a second = PACE_SHARE x cups / max(cu_sig, cu_tx)
+CU_KEYS = ("cu_sig", "cu_tx", "monthly_free_cu", "cups")
+PROVISIONAL = {"cu_sig": 40, "cu_tx": 40, "monthly_free_cu": 30_000_000, "cups": 300}   # docs and user's figures, unverified
+EARLY_FIRST = 400           # 26.1.C item 2: the first 400 successful transactions of the pool
+EARLY_RUN = 100             # plus up to 100 in the 6 h before the run
+POOL_PAGES = 30             # 1,000 signatures a page; a pool not reached in 30 pages is dropped
+MAX_RUNNERS = 20            # runners a day (SHA-256 order of the mint); the rest are counted
+MAX_WALLETS = 20            # wallet histories a day
+HIST_PAGES = 11
+HIST_TX_CAP = 300           # more successful transactions than this in a history window: too_active
 GT_PER_MIN = 6
-WIN_TX_CAP = 2_000          # 26.A item 4
-MAX_PAGES = 300
 RETRY_WAIT = (1, 2, 4, 8)
 FAIL_STOP = 3
-ARCHIVE_SLOTS = 5000
-RU = {"getSignaturesForAddress": 2, "getFirstAvailableBlock": 2, "getTransaction": 2}   # getTransaction: upper bound, see _book
 DAY = 86400
 
 
@@ -77,7 +84,7 @@ class HistoryTooLong(RuntimeError):
     pass
 
 
-# ---- secrets and the Chainstack client -------------------------------------------------------------------------------------
+# ---- secrets and the Alchemy client -------------------------------------------------------------------------------------
 
 def load_url(path=None):
     """The endpoint from its file. The URL, its host and its path segments are remembered only so C.mask() removes them."""
@@ -103,18 +110,40 @@ def _post(url, body, timeout=40):
         raise RuntimeError(type(e).__name__) from None
 
 
-class Meter:
-    """Request units by the docs' rules (26.C): calls and units per method (getTransaction at 1 and at 2 RU) and per phase."""
+def load_budget(path=None, dry=False):
+    """26.1.B: the four dashboard figures and what follows from them. A real run needs all four verified; a dry run may use the
+    provisional figures (the summary says so)."""
+    path = Path(path or CU_FILE)
+    raw = json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+    if raw is None:
+        if not dry:
+            raise SystemExit("no %s: a real run needs the four verified figures" % path)
+        raw = dict(PROVISIONAL, verified={})
+    ver = raw.get("verified") or {}
+    for k in CU_KEYS:
+        if not isinstance(raw.get(k), (int, float)) or raw[k] <= 0:
+            raise SystemExit("cu.json: %s missing" % k)
+    unverified = [k for k in CU_KEYS if ver.get(k) is not True]
+    if unverified and not dry:
+        raise SystemExit("cu.json: not verified: %s" % ", ".join(unverified))
+    cu_sig, cu_tx, m, cups = (raw[k] for k in CU_KEYS)
+    day_cap = int(DAY_SHARE * m / 30)
+    return {"cu_sig": cu_sig, "cu_tx": cu_tx, "monthly_free_cu": m, "cups": cups, "provisional": bool(unverified),
+            "day_cap": day_cap, "phase2_cap": int(PHASE2_SHARE * day_cap),
+            "coin_cap": POOL_PAGES * cu_sig + (EARLY_FIRST + EARLY_RUN) * cu_tx,
+            "rps": PACE_SHARE * cups / max(cu_sig, cu_tx)}
 
-    def __init__(self, day_cap=DAILY_CAP, phase2_cap=PHASE2_CAP, coin_cap=COIN_CAP):
+
+class Meter:
+    """Compute units by cu.json's figures (26.1.B): calls and units per method and per phase. Every request sent is booked."""
+
+    def __init__(self, day_cap, phase2_cap, coin_cap):
         self.day_cap, self.phase2_cap, self.coin_cap = day_cap, phase2_cap, coin_cap
         self.used = 0
         self.phase = "setup"
         self.by_phase = defaultdict(int)
         self.calls = defaultdict(int)
         self.units = defaultdict(int)
-        self.tx_ru1 = 0
-        self.tx_ru2 = 0
         self.coin_used = None
 
     def check(self, cost):
@@ -133,30 +162,22 @@ class Meter:
         if self.coin_used is not None:
             self.coin_used += cost
 
-    def refund(self, method, n):
-        self.used -= n
-        self.by_phase[self.phase] -= n
-        self.units[method] -= n
-        if self.coin_used is not None:
-            self.coin_used -= n
-
     def report(self):
         return {"units_total": self.used, "units_by_phase": dict(self.by_phase), "calls_by_method": dict(self.calls),
-                "units_by_method": dict(self.units), "getTransaction_at_1_RU": self.tx_ru1, "getTransaction_at_2_RU": self.tx_ru2}
+                "units_by_method": dict(self.units)}
 
 
-class Chainstack:
-    """JSON-RPC reads at most RPS a second. Every request sent is booked; the URL is never raised or logged."""
+class Rpc:
+    """JSON-RPC reads at most `rps` a second. Every request sent is booked; the URL is never raised or logged."""
 
-    def __init__(self, url, meter, post=_post, rps=RPS, sleep=time.sleep, pace=None):
-        self.url, self.m, self.post, self.sleep = url, meter, post, sleep
+    def __init__(self, url, meter, cost, post=_post, rps=1.0, sleep=time.sleep, pace=None):
+        self.url, self.m, self.cost, self.post, self.sleep = url, meter, cost, post, sleep
         self.pace = pace or C.Pacer(rps, 1.0, sleep=sleep)
-        self.boundary = None          # firstAvailable + ARCHIVE_SLOTS; None = unknown, every getTransaction counts 2 RU
         self.fails = 0
-        self.rpc_errors = defaultdict(int)   # definite node errors by text, for the report
+        self.rpc_errors = defaultdict(int)   # errors by text, for the report
 
     def rpc(self, method, params):
-        cost = RU[method]
+        cost = self.cost[method]
         err = None
         for i in range(len(RETRY_WAIT) + 1):
             self.m.check(cost)
@@ -171,7 +192,7 @@ class Chainstack:
                 e = r.get("error") if isinstance(r, dict) else {"code": 0, "message": "bad reply"}
                 if not e:
                     self.fails = 0
-                    return self._settle(method, r.get("result"))
+                    return r.get("result")
                 code = e.get("code")
                 err = C.mask("%s error %s: %s" % (method, code, e.get("message")))
                 if code not in (429, -32429, -32005, -32603, -32000, 0):
@@ -183,22 +204,6 @@ class Chainstack:
         if self.fails >= FAIL_STOP:
             raise ProviderStop("%d failed calls in a row (%s)" % (self.fails, err))
         raise ProviderFail(err)
-
-    def _settle(self, method, res):
-        if method == "getTransaction":
-            slot = (res or {}).get("slot")
-            if self.boundary is not None and slot is not None and slot >= self.boundary:
-                self.m.refund(method, 1)
-                self.m.tx_ru1 += 1
-            else:
-                self.m.tx_ru2 += 1
-        return res
-
-    def first_available(self):
-        n = self.rpc("getFirstAvailableBlock", [])
-        if isinstance(n, int):
-            self.boundary = n + ARCHIVE_SLOTS
-        return n
 
     def sigs(self, address, before=None, until=None):
         cfg = {"limit": 1000}
@@ -219,7 +224,7 @@ class Chainstack:
 
 # ---- address history -------------------------------------------------------------------------------------------------------
 
-def sigs_back(cs, address, stop_time, to_end=False, until=None, max_pages=MAX_PAGES, stop_n=None):
+def sigs_back(cs, address, stop_time, to_end=False, until=None, max_pages=POOL_PAGES, stop_n=None):
     """Signatures of address, newest first, paged backwards, with blockTime >= stop_time (to_end: all the way to the first
     signature). Returns (sigs, reached) where reached is False if max_pages (or stop_n signatures) came first."""
     out, before, pages = [], None, 0
@@ -249,41 +254,35 @@ def in_window(sigs, a, b):
     return sorted(xs, key=lambda s: (s["blockTime"], s["signature"]))
 
 
-def coin_early(cs, mint, pool, ws, creator):
-    """Early buys of one runner (26.A): {wallet: {"sol", "buys"}}, dev wallets, counts. Raises HistoryTooLong, Stop, ProviderFail."""
-    first_ws = min(a for a, _ in ws)
-    seen, trunc, hist = {}, 0, {}
-    for addr in (mint, pool):
-        sg, reached = sigs_back(cs, addr, first_ws, to_end=(addr == mint))
-        if not reached:
-            raise HistoryTooLong(addr[:6])
-        hist[addr] = sg
-        for a, b in ws:
-            w = in_window(sg, a, b)
-            if len(w) > WIN_TX_CAP:
-                trunc += 1
-                w = w[:WIN_TX_CAP]
-            for s in w:
-                seen[s["signature"]] = s
-    dev = {creator} if creator else set()
-    ok = [s for s in hist[mint] if s.get("err") is None]
-    if ok:
-        oldest = min(ok, key=lambda s: (s.get("blockTime") or 0, s["signature"]))
-        t0 = cs.tx(oldest["signature"])
-        if t0:
-            dev.add(C.fee_payer(t0))
-    early, missing = {}, 0
+def coin_early(cs, mint, pool, t_c, t_run, creator):
+    """Early buys of one runner (26.1.C): the pool's first EARLY_FIRST successful transactions plus up to EARLY_RUN in
+    [max(t_c, t_run - 6 h), t_run). {wallet: {"sol", "buys"}}, dev wallets, counts. Raises HistoryTooLong, Stop, ProviderFail."""
+    sg, reached = sigs_back(cs, pool, 0, to_end=True)
+    if not reached:
+        raise HistoryTooLong(pool[:6])
+    ok = sorted((s for s in sg if s.get("err") is None and s.get("blockTime") is not None),
+                key=lambda s: (s["blockTime"], s["signature"]))
+    a = max(t_c, t_run - D.PRE_RUN_S)
+    seen = {s["signature"]: s for s in ok[:EARLY_FIRST]}
+    seen.update({s["signature"]: s for s in [x for x in ok if a <= x["blockTime"] < t_run][:EARLY_RUN]})
+    txs, missing = {}, 0
     for sig in sorted(seen, key=lambda g: (seen[g]["blockTime"], g)):
         t = cs.tx(sig)
-        if not t:
+        if t:
+            txs[sig] = t
+        else:
             missing += 1
-            continue
+    dev = {creator} if creator else set()
+    if ok and ok[0]["signature"] in txs:
+        dev.add(C.fee_payer(txs[ok[0]["signature"]]))        # fee payer of the pool's earliest transaction
+    early = {}
+    for t in txs.values():
         for s in C.parse_swaps(t):
-            if s["mint"] == mint and s["side"] == "buy" and D.in_windows(s["ts"], ws) and s["wallet"] not in dev:
+            if s["mint"] == mint and s["side"] == "buy" and s["wallet"] not in dev:
                 e = early.setdefault(s["wallet"], {"sol": 0.0, "buys": 0})
                 e["sol"] += s["sol"]
                 e["buys"] += 1
-    return early, {x for x in dev if x}, {"truncated_windows": trunc, "tx_missing": missing, "txs": len(seen)}
+    return early, {x for x in dev if x}, {"tx_missing": missing, "txs": len(seen), "pool_sigs": len(sg)}
 
 
 def update_history(cs, db, w, d0, today):
@@ -309,7 +308,7 @@ def update_history(cs, db, w, d0, today):
             page_sigs.append(s)
         if stop or len(pg) < 1000:
             break
-        if row["n_sigs"] + len(page_sigs) >= D.EXCHANGE_SIGS or pages >= MAX_PAGES:
+        if row["n_sigs"] + len(page_sigs) >= D.EXCHANGE_SIGS or pages >= HIST_PAGES:
             reached = False
             break
         before = pg[-1]["signature"]
@@ -317,7 +316,7 @@ def update_history(cs, db, w, d0, today):
     ok = sorted((s for s in page_sigs if s.get("err") is None), key=lambda s: (s.get("blockTime") or 0, s["signature"]))
     if n_sigs >= D.EXCHANGE_SIGS:
         row.update(status="exchange", n_sigs=n_sigs, day=today)
-    elif not reached or row["n_ok"] + len(ok) > D.HIST_CAP:
+    elif not reached or row["n_ok"] + len(ok) > HIST_TX_CAP:
         row.update(status="too_active", n_sigs=n_sigs, day=today)
     else:
         swaps = list(row["swaps"])
@@ -473,7 +472,7 @@ def run_day(day, ledger, cs, fx, meter, raw_desk, log=print, now=None):
     uni = day_coins(first, day)
     s = {"day": day, "d0": d0, "coins": len(uni), "no_candles": 0, "candle_failed": 0, "runners": 0, "done": 0,
          "dropped_coin_cap": 0, "dropped_history": 0, "dropped_fail": 0, "skipped_cap": 0, "skipped_provider": 0,
-         "provider_stop": False, "truncated_windows": 0, "tx_missing": 0, "early_buyers_added": 0, "stopped": None}
+         "provider_stop": False, "tx_missing": 0, "early_buyers_added": 0, "stopped": None}
     order = sha_order(list(uni), key=lambda k: k.split(":", 1)[1])
     # phase 1: candles (GeckoTerminal, no request units)
     meter.phase = "phase1"
@@ -509,28 +508,24 @@ def run_day(day, ledger, cs, fx, meter, raw_desk, log=print, now=None):
         if st is None:
             ledger.set_coin(k, day, "runner", t_run)
     s["runners"] = len(runners)
-    log("phase 1: %d coins, %d runners" % (len(uni), len(runners)))
+    s["skipped_runner_limit"] = max(0, len(runners) - MAX_RUNNERS)
+    runners = runners[:MAX_RUNNERS]                       # 26.1.C item 3: SHA-256(mint) order, the rest counted
+    log("phase 1: %d coins, %d runners (%d processed)" % (len(uni), s["runners"], len(runners)))
     # phase 2: early buyers of the runners
     meter.phase = "phase2"
     stop = None
-    try:
-        cs.first_available()
-    except ProviderFail:
-        pass                      # boundary unknown: every getTransaction is counted at 2 RU
-    except Stop as e:
-        stop = e
     todo = [(k, d, t) for k, d, t in runners if ledger.status(k) != "done"]
     s["done"] = len(runners) - len(todo)
     for i, (k, d, t_run) in enumerate(todo):
         if stop:
             break
         mint = k.split(":", 1)[1]
-        ws = D.early_windows(d["ts"], (d.get("features") or {}).get("age_h"), t_run, 10 ** 12)
+        t_c = d["ts"] - 3600.0 * float((d.get("features") or {}).get("age_h") or 0)
         meter.coin_used = 0
         try:
             creator = fx.creator(mint)
             s["creator_missing"] = s.get("creator_missing", 0) + (creator is None)
-            early, dev, info = coin_early(cs, mint, d["pool"], ws, creator)
+            early, dev, info = coin_early(cs, mint, d["pool"], t_c, t_run, creator)
         except CoinCap:
             ledger.set_coin(k, day, "dropped_coin_cap", t_run, meter.coin_used)
             s["dropped_coin_cap"] += 1
@@ -546,7 +541,6 @@ def run_day(day, ledger, cs, fx, meter, raw_desk, log=print, now=None):
         else:
             ledger.commit_coin(k, day, t_run, meter.coin_used, early, dev, json.dumps(info))
             s["done"] += 1
-            s["truncated_windows"] += info["truncated_windows"]
             s["tx_missing"] += info["tx_missing"]
             s["early_buyers_added"] += len(early)
         finally:
@@ -556,7 +550,7 @@ def run_day(day, ledger, cs, fx, meter, raw_desk, log=print, now=None):
             s["phase2_capped"] = True
             break
         if i % 5 == 0:
-            log("phase 2: %d of %d coins, %d RU" % (i + 1, len(todo), meter.used))
+            log("phase 2: %d of %d coins, %d CU" % (i + 1, len(todo), meter.used))
     if isinstance(stop, ProviderStop):
         s["provider_stop"] = True
     s["stopped"] = type(stop).__name__ if stop else None
@@ -567,7 +561,9 @@ def run_day(day, ledger, cs, fx, meter, raw_desk, log=print, now=None):
              wallets_skipped_cap=0, excluded=defaultdict(int))
     meter.phase = "phase3"
     rows = []
-    for j, w in enumerate(sha_order(cands)):
+    ordered = sha_order(cands)
+    s["wallets_skipped_limit"] = max(0, len(ordered) - MAX_WALLETS)
+    for j, w in enumerate(ordered[:MAX_WALLETS]):
         h = ledger.hist(w)
         if not stop:
             try:
@@ -679,12 +675,14 @@ def main(argv=None):
             print(line, flush=True)
             with open(logf, "a", encoding="utf-8") as f:
                 f.write(line + "\n")
-        meter = Meter()
-        cs = Chainstack(load_url(), meter)
+        bud = load_budget(dry=a.dry)
+        meter = Meter(bud["day_cap"], bud["phase2_cap"], bud["coin_cap"])
+        cs = Rpc(load_url(), meter, {"getSignaturesForAddress": bud["cu_sig"], "getTransaction": bud["cu_tx"]}, rps=bud["rps"])
         fx = SFetch(home / "cache")
         s, rows = run_day(day, led, cs, fx, meter, memeseasons.read_shared(DESK_FILE), log)
+        s["budget"] = bud
         write_outputs(home, day, s, rows)
-        log("day %s: %d RU, %d coins, %d runners, %d candidates, stopped=%s" % (
+        log("day %s: %d CU, %d coins, %d runners, %d candidates, stopped=%s" % (
             day, meter.used, s["coins"], s["runners"], s["candidates"], s["stopped"]))
     finally:
         lock.release()
