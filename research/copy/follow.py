@@ -150,7 +150,8 @@ def dex_prices(mints, http=C.http_json, clock=time.time):
                 pass
             out[m] = {"px": px, "liq": (p.get("liquidity") or {}).get("usd"), "native": native, "pool": p.get("pairAddress"),
                       "symbol": (p.get("baseToken") or {}).get("symbol") or m[:6], "t": t,
-                      "mcap": p.get("marketCap") or p.get("fdv")}       # Telegram text only; the paper engine never reads it
+                      "mcap": p.get("marketCap") or p.get("fdv"),       # Telegram text only; the paper engine never reads
+                      "dex": p.get("dexId")}                            # mcap or dex
     return out
 
 
