@@ -125,6 +125,27 @@ Signals the desk never saw during the outage are not reconstructed: they stay ou
 replays above used the same candles and rules as any other time the desk was away. Nothing in sections 2 to 22
 changes.
 
+### 4.2 Amendment, 2026-12-02: a shadow closes once (no rule change; no number in sections 2 to 22 changes)
+
+Two shadows were closed twice in `shadows.jsonl` (same `key`, `policy` and entry `ts`, two close lines):
+
+- `solana:8WW5B189mPntQQ85HTPvQNsYxXhQbAhdjXvZ6qaapump`, P0 `all`, entry 2026-11-23 21:14:58 UTC: closed 21:20:00 (stop, -17.985 %) and
+  again 21:21:01 (stop, -26.216 %). The save of `model.json` failed after the first close (`WinError 5`, a reader held the file).
+- `bsc:0x9840652DC04fb9db2C43853633f0F62BE6f00f98`, P9 `quick`, entry 2026-12-01 17:16:36 UTC: closed 17:46:48 and again 17:47:14
+  (time, -2.519 % both). The desk was restarted deliberately at 17:47:07 UTC (the retire deploy), killed in the middle of a scan,
+  after the close line was written and before the save.
+
+The cause: a pass appends a close to `shadows.jsonl` at once but saves the open list in `model.json` once at the end. A failed
+save or a killed desk left the shadow open in `model.json`, and the next pass closed it again. Any restart can do this.
+
+**Rule.** A shadow closes once. At the start of each pass the desk drops from the open list any shadow whose id (`key`,
+`policy`, entry `ts`) already has a close line in `shadows.jsonl`, without writing a line. A close is not appended if its id
+is already closed. The live forward record (`forward()` and the tab) keeps the first close per id, the same rule as D1 (17.1),
+the season balances and L1. **The two duplicate lines stay in the file** (nothing is deleted); every reader keeps the first.
+The first close is the one the paper logic took. Effect on the live cards before this change: P0 `all` had n 5,127 instead of
+5,126 (mean -9.5897 instead of -9.5865), P9 `quick` n 3,772 instead of 3,771 (-6.9999 instead of -7.0011). D1's result (17.4),
+L1 and the season balances already kept the first close and did not change.
+
 ## 5. The test and the pass bar
 
 Backtest (`research/meme/`): 5-minute GeckoTerminal candles for every token on the discovery feeds when it runs,
