@@ -1763,3 +1763,221 @@ Nothing else in section 24 changes.
 Item 3 of 24.1 is void. Section 23 was already used on windows-desk by the retired-lines record (PR #62, "23. Retired
 lines"), merged before this section. **Section 25 is reserved for C1b** (on hold) instead. Nothing else in 24 or 24.1
 changes.
+
+## 26. S1: a daily wallet-candidate scan on a second provider, Chainstack (pre-registered 2026-12-02, before any code, any Chainstack call and any scan data)
+
+**Why.** Section 19.A found its wallets once, on Helius, over a fixed dev window. This section runs the **same discovery rules every
+day** on a **second provider** (Chainstack, free Developer plan) so that a stream of wallet candidates builds up without touching
+the Helius allowance that the live C1 follower needs. **Candidates only.** Nothing follows, copies, alerts on or trades a candidate,
+the scan has no order path, and **no Helius call is made at all** (not the follower's key, not the research key). The candidate list is
+**input for a later, separately pre-registered C2 or C1r study. It is never a result**, and no claim of edge is made from it. Section 0
+applies. This section changes no running rule: P0, the safety screen and the section 2 cost and section 3 exits are untouched.
+
+**Isolation.** Code in `research/scan/`, run from its own pinned clone `C:\Trading\scan\repo` (never the live desk folder), by its own
+scheduled task, in its own folder `C:\Trading\research\scan\` with its own lock (`scan.lock`: one run at a time; a second start exits
+at once). Desk files are read only through `desk.memeseasons.read_shared` (a handle that shares read, write and delete, closed at once):
+`data\accounts\meme\discoveries.jsonl` in the live folder, read only.
+
+**Secrets.** The endpoint is read at run time from `C:\Trading\secrets\chainstack.url`. The URL, its host and its path token are never
+committed, printed or logged; every error, log line and output passes through a mask that replaces them with `***`.
+
+**What was seen before this section.** Chainstack's public docs (request units, limits, Solana method scope), our own provider notes
+(`RPC-PROVIDERS.md`), and the code and field names of `research/copy/discover.py`. **No Chainstack call has been made. No price path,
+wallet, swap or transaction of any coin was looked at for this section.**
+
+**T26.** The author time of the commit that adds this section's heading to docs/MEME.md (read from git). The code, the tests and every
+scan output come after T26.
+
+### 26.A Rules (section 19.A exactly, applied one day at a time)
+
+Everything in 19.A and its amendments 19.1 and 19.2 holds unchanged: the **runner** (a 5-minute GeckoTerminal close of at least 2.0 x the
+first-sighting `px` within 24 h of first sighting, closes not highs; `t_run` = open of the first close of at least 1.25 x `p0`), the
+**swap, buy and sell** definition, the **early buyers** (a buy of the mint in `[t_c, t_c + 30 min)` or in `[max(t_c, t_run - 6 h), t_run)`,
+with `t_c = ts0 - 3600 x age_h`), the **five exclusions in the same order** (1 creator and dev: RugCheck `creator` plus the fee payer of the
+mint's earliest transaction; 2 bots and MEV: more than 20 swaps in 60 s, or a same-slot sandwich on 2 or more slots; 3 heavy: more than 50
+swaps of one mint in one UTC day; 4 exchange: 10,000 or more signatures in the history window; 5 not niche: the top 100 early buyers by SOL
+spent on early buys), the **score** (early on **at least 5 distinct runners** and **positive realized P&L** over the wallet's own swaps,
+average-cost basis in SOL, fees inside the SOL amounts, unsold tokens count nothing) and the too-active rule of 19.1 (more than 3,000
+successful transactions in the history window: not scored). The functions of `research/copy/discover.py` and `research/copy/common.py` are
+reused, not rewritten.
+
+**What differs from 19.A, and only this** (each forced by the daily form or the budget, none by a result):
+
+1. **One day at a time.** On scan day `D` (a UTC date) the coins processed are those whose 24 h window **ended on `D`**: first sighting
+   `ts0` with `D 00:00 <= ts0 + 24 h < D+1 00:00` UTC, `chain == "solana"`, with a pool and a price. A day is scanned after `D+1` has
+   begun, so every window is complete. There is **no backfill**: the first real day is the first day after the review of this section,
+   and days not scanned are not filled in later.
+2. **Cumulative ledger.** Early buys, runner counts and SOL spent accumulate in a local database over all real scan days (a runner counts
+   once, on the day it is processed). "At least 5 distinct runners", exclusion 5 (top 100 by early SOL) and the score are read from the
+   whole ledger each day. A wallet is listed on every day its ledger meets all of the above.
+3. **History window.** A candidate's swaps are read from `D0` (the `ts` of the earliest line of `discoveries.jsonl`, 19.A's dev-window
+   start) to the time of the scan. Histories are cached and extended, never re-read from the start.
+4. **Per-window cap.** At most the earliest **2,000** successful transactions per runner, per address (mint, pool) and early window (19.1
+   had 10,000). A truncated window is counted. A runner whose address history cannot be paged back to its earliest early window within 300
+   pages (1,000 signatures a page) per address is dropped and counted.
+5. **No controls, no frozen top 30.** There is no random control list and no `WALLETS-` file. Output is 26.D.
+
+### 26.B Methods and data
+
+Chainstack JSON-RPC, **`getSignaturesForAddress` and `getTransaction` only** (jsonParsed, `maxSupportedTransactionVersion` as in
+`common.TX_VERSION`), plus one `getFirstAvailableBlock` a run to classify billing. Signatures are paged backwards from the newest (1,000 a
+page, `before`), filtered by `blockTime` and by `err == null`; only those inside a window are fetched with `getTransaction`. Candles:
+GeckoTerminal, **at most 6 calls a minute** from this process (the IP is shared with other studies), one process, results cached. Coin
+creator: RugCheck `tokens/{mint}/report`, about 1 a second. DexScreener is not called.
+
+### 26.C Budget (the numbers are the rule)
+
+- **At most 60,000 Chainstack request units (RU) a day** (3,000,000 a month are free; 30 x 60,000 = 1.8M, a 40 % margin) and **at most 4
+  requests a second** (the Developer plan allows 5 on Solana mainnet).
+- **Units by Chainstack's docs** (docs.chainstack.com/docs/request-units, read 2026-12-02): `getSignaturesForAddress` 2 RU always;
+  `getFirstAvailableBlock` 2 RU; `getTransaction` 1 RU when its slot is at or above `firstAvailable + 5,000`, else 2 RU. Every request
+  sent is counted, failed ones too. A `getTransaction` is booked at 2 RU (the upper bound) before it is sent and at the docs figure after
+  the answer. **A call that could take the day past 60,000 is not sent**; the run ends for the day there.
+- **Order is outcome-blind:** coins are processed in the order of SHA-256 of the mint address (hex, ascending), as in 19.1. Phase 1 (candles,
+  no RU) covers all coins of the day. Phase 2 (early buyers of runners) may use at most **45,000** RU. Phase 3 (candidate histories; wallets in
+  the order of SHA-256 of the address) gets the rest of the 60,000. A coin that would use more than **6,000** RU in phase 2 is dropped and
+  counted. A coin cut off by the cap is **skipped and counted**; its partial reads are discarded and nothing partial enters the ledger.
+- **Provider trouble:** a 429 or a server error is retried after 1, 2, 4 and 8 s; a call that still fails after that counts as one failure,
+  and three failed calls in a row end the run for the day, counted as `provider_stop` (not as the cap).
+- **Logged:** calls and units per call type (for `getTransaction`, at 1 RU and at 2 RU), units per phase, and for the day: coins, with and
+  without candles, runners, drops (per-coin cap, history too long), skips by the day's cap, early buyers added, exclusions by kind,
+  wallet histories read, truncated windows.
+
+### 26.D Output (`C:\Trading\research\scan\`)
+
+- `candidates-YYYY-MM-DD.jsonl`: one line per wallet that qualifies on that scan day: address, distinct runners, early buys, early SOL,
+  realized SOL, swaps, swaps a day, share of closed mints in profit, first day it qualified, and its runner mints (all from the ledger).
+  Written once, after the run ends, from the ledger; a run that stops at the cap still writes it.
+- `summary-YYYY-MM-DD.json`: the 26.C log plus the day's ledger size.
+- `scan.db` (the ledger), `cache/`, `scan.log` (masked), `dryrun/` (below). The scan deletes nothing.
+
+### 26.E Running
+
+1. **Code after this section.** Code in `research/scan/`, tests that make **no network call**, and `register_scan.ps1`. The first
+   Chainstack call is made after the code is committed.
+2. **One day by hand (dry run).** Scan day **2026-12-01** is run once by hand into `C:\Trading\research\scan\dryrun\` (its own ledger and
+   files, **never part of the real series**). It is reported: units used by call type, coins in the day, runners, candidates, and whether a
+   `getTransaction` and a `getSignaturesForAddress` call cost what the docs say (checked against the units Chainstack shows for the
+   account if they can be read; if not, stated as unverified). With one day the 5-runner bar will usually not be reached; the report also
+   gives the spread of runners per wallet, as description only.
+3. **The task is not registered by the PR.** `register_scan.ps1` is written for a daily S4U task at **06:15 UTC** (01:15 or 02:15 New York,
+   outside 09:00 to 12:00 ET all year) that scans the previous UTC day. It is registered only after review, by the user.
+
+### 26.F Limits, stated now
+
+The score of 19.A is a filter, not a test: with a few runners a day, some wallets will pass by luck, and exclusion 5 removes the biggest
+early buyers by rule, not by merit. Candidates are picked by hindsight on coins that already ran. A later study must freeze a list and
+judge it on **forward** data only, with its own pre-registration, and must treat every day scanned before that freeze as development data.
+Chainstack's history depth is not known in advance (its docs give a retention floor near `firstAvailable`); a transaction it cannot
+return is counted and the coin is dropped. The units are by the docs; 26.E item 2 checks them once. Any change to this section after a
+result is seen is logged in docs/CHANGES.md and restarts the ledger.
+
+### 26.1 Amendment, 2026-12-02 (before any scan candidate data exists): provider Alchemy, and a deliberate narrowing to fit its free plan
+
+**Why.** The hand dry run of 26.E item 2 (scan day 2026-12-01, a tool test, 0 candidates, never part of the series) showed that the
+Chainstack free plan answers HTTP 403 to `getSignaturesForAddress` and returns nothing for an old `getTransaction`, so 26.B cannot run
+there. No candidate, no wallet and no scan result exists. A read-only probe of Alchemy's free endpoint showed that both methods answer
+for data two days old. **What was seen before this amendment:** page counts, signature counts and block times of the pool address
+of three runners of the dry-run day, and three `getTransaction` replies whose contents were not read. No wallet, swap or P&L was
+looked at. Costed at the figures the user stated and the docs give, the full 26.A/26.B scheme needs about 2.5M to 7.5M
+`getTransaction` calls a month, which is 100M to 300M CU against a free plan of about 30M CU, and above its throughput limit. So the
+scan is narrowed **by cost, not by any result**. This section replaces what it names and nothing else. The section 0 rules, the
+no-Helius rule, the secrets rule, the isolation of 26 and "candidates only, never a result" all stay.
+
+**T26.1.** The author time of the commit that adds this heading (read from git). The code changes, the tests and every scan output
+come after it.
+
+**26.1.A Provider.** Alchemy (Solana mainnet, free plan). The endpoint is read at run time from `C:\Trading\secrets\alchemy.url`,
+with the same mask as 26: never committed, printed or logged. **Chainstack is dropped:** no Chainstack call is made from this
+amendment on, and `chainstack.url` is no longer read. Methods stay `getSignaturesForAddress` and `getTransaction` (jsonParsed,
+`maxSupportedTransactionVersion` as in `common.TX_VERSION`), and nothing else (no `getFirstAvailableBlock`; no billing probe).
+
+**26.1.B Budget (formulas of the dashboard's figures; no number is invented).** The figures are kept in
+`C:\Trading\research\scan\cu.json`: `cu_sig` (CU of one `getSignaturesForAddress`), `cu_tx` (CU of one `getTransaction`), `monthly_free_cu`
+`M`, and `cups` (the plan's CU per second), each with `verified` true or false. **A real (non-dry) run refuses to start unless all
+four are `verified` true.** The dry run may use provisional figures and says so in its summary. Provisional values at the date of
+this amendment (the user's figures and Alchemy's current docs table, which conflict with older copies of the same table, so they
+are **unverified**): `cu_sig` 40, `cu_tx` 40, `M` 30,000,000, `cups` 300.
+- **Day cap = 0.4 x M / 30** CU (400,000 CU at the provisional `M`). A call that could take the day past the cap is not sent; the
+  run ends for the day there and counts what it skipped.
+- **Pace: at most 0.5 x cups / max(`cu_sig`, `cu_tx`)** requests a second (3.75 at the provisional figures), one process.
+- Phase 2 (early buyers of runners) may use at most **75 %** of the day cap; phase 3 (wallet histories) gets the rest of it.
+  A coin that would use more than `30 x cu_sig + 500 x cu_tx` CU is dropped and counted (its 500 is the early window of 26.1.C,
+  its 30 the page cap there).
+- Provider trouble as in 26.C: 429 or server error retried after 1, 2, 4, 8 s; three failed calls in a row end the run
+  (`provider_stop`). A 429 is **not** a reason to raise the pace.
+- Logged: calls and CU per call type and phase (booked at the cu.json figures), plus, for the dry run, the CU the dashboard shows
+  (read by the user), so the booked and the charged figures can be compared once.
+
+**26.1.C Narrowing of 26.A (the only changes to 26.A, each forced by the budget).**
+1. **Pool address only.** The mint's own history is never paged. The pool is the `pool` of the coin's first sighting line.
+2. **Early window replaced.** The 26.A windows (first 30 min of the pool; 6 h before the run) are replaced by: the **first 400
+   successful transactions** of the pool address counted from its earliest signature (pool creation), **plus up to 100**
+   successful transactions of the pool in `[max(t_c, t_run - 6 h), t_run)`, the earliest 100 of that window; a transaction in both
+   counts once. Nothing else is fetched for a coin. The pool's signatures are paged from the newest backwards (1,000 a page,
+   `before`) to its earliest; a pool that is not reached in **30** pages is dropped and counted. Failed transactions (`err` set) are
+   filtered before any fetch.
+3. **At most 20 runners a day**, in SHA-256(mint) order as in 26.C. Phase 1 (candles, no CU) still covers every coin of the day, so
+   the runners above 20 are **counted as `skipped_runner_limit`**, not hidden. A runner cut off by the day cap is `skipped_cap`.
+4. **Exclusions** keep their order and meaning, on what is fetched: 1 creator and dev (RugCheck `creator`, plus the fee payer of
+   the **pool's** earliest transaction in place of the mint's); 2 bots and MEV (more than 20 swaps in 60 s, or a same-slot sandwich on
+   2 or more slots) and 3 heavy (more than 50 swaps of one mint in one UTC day), both read, as in 19.A, from a wallet's own history in
+   phase 3 (the only place its swaps are fetched); 4 exchange (10,000 or more signatures in the history window, checked only when a history is read);
+   5 not niche (the top 100 early buyers by SOL spent, from the ledger).
+5. **Score.** A wallet is looked at for P&L only when, after exclusions, it has been an early buyer of **at least 5 distinct
+   runners accumulated across scan days** (the ledger of 26.A item 2). For those wallets, in SHA-256(address) order, **at most 20 a
+   day** and inside the phase 3 budget, the wallet's swaps are read from `D0` to the scan time (signatures paged, at most 11 pages;
+   `getTransaction` only for its successful signatures) and the score is 19.A's: **positive realized P&L**, average-cost basis in
+   SOL. A wallet with **more than 300** successful transactions in that window is **not scored** and counted `too_active` (this
+   replaces the 3,000 of 19.1, which does not fit the budget). A wallet that reached 5 runners but was not read that day (day cap or
+   the 20) is counted and read on a later day; it is never listed as a candidate unread.
+6. Items 1 to 3 and 5 of 26.A (runner, `t_run`, buy and sell definition, one-day-at-a-time selection, no backfill, cumulative
+   ledger, the output files of 26.D) are unchanged. The first real day is still the first day after the user's review.
+
+**26.1.D Dry run.** Scan day **2026-12-01** is run once by hand into `C:\Trading\research\scan\dryrun\` with the new code, its own
+ledger (the Chainstack dry-run files stay as they are and are not reused), as **a tool test only**. It is reported: calls and booked
+CU by type and phase, coins, runners, skipped counts, wallets read, and the CU the user reads on Alchemy's dashboard for the same
+calls. **It is never used as candidates or results.** With one day the 5-runner bar will not be reached, so phase 3 is exercised
+by the unit tests only.
+
+**26.1.E Limits.** This narrowing is large: 20 runners a day instead of about 41, 500 transactions a runner instead of up to
+8,000, no mint history, and a 300-transaction bound on histories. Early buyers seen only in the first 400 transactions are a biased
+sample (the very first buyers of the busiest pools, snipers and bots, dominate it), and the 5-runner bar over a ledger of at most
+20 runners a day will be met rarely. That is accepted as the price of the free plan; the list stays an input for a later
+pre-registered study and never a result. Any change to this section after a result is seen is logged in docs/CHANGES.md and
+restarts the ledger.
+
+### 26.1b Amendment, 2026-12-02 (after the first Alchemy dry run, before any scan candidate data exists): pace, page cap, one retry
+
+**Why.** The one-day dry run of 26.1.D (scan day 2026-12-01, a tool test, 0 candidates, never part of the series) showed, as tool
+numbers: about 11 % of calls answered HTTP 429 at the pace of 26.1.B (590 of 5,472), 5 of 20 processed runners were dropped
+for persistent 429s, 4 of 20 were dropped because the pool was not reached in 30 pages, and the day used 218,880 of 400,000 CU. So
+the pace and the page cap, not the CU cap, limited the day. No wallet, candidate or P&L from that run is used, and the run stays a
+tool test. This amendment changes only what it names; 26 and 26.1 hold otherwise. The CU figures in `cu.json` stay **unverified**
+until the user's dashboard readings are entered, and a real run still refuses to start before that.
+
+**T26.1b.** The author time of the commit that adds this heading (read from git). The code changes, the tests, the second dry run
+and every scan output come after it.
+
+**26.1b.A Pace (replaces the pace rule of 26.1.B).** At most **min(1.5, 0.4 x cups / max(`cu_sig`, `cu_tx`))** requests a second,
+one process. 1.5 is the cap until the dashboard's CU/s limit is known; once `cups` is verified, 40 % of it applies if that is lower. At
+the provisional figures (cups 300, 40 CU) the second term is 3.0, so the pace is 1.5. A 429 is still never a reason to raise the pace.
+
+**26.1b.B Page cap (replaces the 30 of 26.1.C item 2 and of the per-coin cap in 26.1.B).** A pool is paged back at most **60** pages
+(1,000 signatures a page). The per-coin cap is `60 x cu_sig + 500 x cu_tx` CU. A runner whose pool is **not reached in 60 pages is
+excluded and counted** (`dropped_history`), is **not retried**, and the day's summary lists each one (mint and pool), so the reader
+sees which runners the rule removes. Heavy pools are removed by this rule, by cost, and that is a bias stated in 26.F and 26.1.E.
+
+**26.1b.C One retry for persistent failures.** A runner dropped because a call still failed after the retries of 26.C (not a
+`provider_stop`, which ends the run) is marked `failed_once` and is **retried once, on the next scan day**, after that day's own
+runners and in addition to that day's 20, inside the same CU caps and pace. If it fails again it is `dropped_fail` for good and counted.
+A retry that the day's cap cuts off is not a retry made: it stays `failed_once` and is carried to the following day. The summary
+counts runners failed once, retried, recovered, and dropped for good.
+
+**26.1b.D Unchanged.** At most **20 runners a day** in SHA-256(mint) order; the day cap (0.4 x M / 30), the phase 2 share (75 %), the
+CU caps, the early window (400 + 100), 20 wallet histories a day, all rules of 26.A and the outputs of 26.D.
+
+**26.1b.E Second dry run.** One more hand dry run, **scan day 2026-11-30**, into its own folder
+(`C:\Trading\research\scan\alchemy-dry2\dryrun\`), with the final code, as a **tool test only**, never candidates or results. It is
+reported with: calls and the 429 share (the user's aim is under 2 %; if it is higher, it is reported as higher), CU booked by type
+and phase, runners processed, done, dropped by kind (listed), failed once, and the CU the user reads on the dashboard for its window.
