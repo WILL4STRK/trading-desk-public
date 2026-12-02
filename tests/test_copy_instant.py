@@ -112,6 +112,7 @@ class TelegramChannel(Digest):
         p.write_text(json.dumps({"token": self.TOKEN, "chat_id": 7}), encoding="utf-8")
         self.assertIsInstance(FP.Telegram.load(logs.append, path=p), FP.Telegram)
 
+    @mock.patch.object(FP, "TG_STRONG_ONLY", False)
     def test_first_buys_and_sells_are_sent_repeat_buys_are_not(self):
         fp = self.make_c1(1)
         got = []
@@ -162,6 +163,7 @@ class TelegramChannel(Digest):
 class PaperUnchangedWithInstantAlerts(PaperUnchanged):
     """The paper files stay byte-identical with the [COPY NOW] push (N=1, so it fires) and a Telegram sender attached."""
 
+    @mock.patch.object(FP, "TG_STRONG_ONLY", False)
     def test_fills_identical_with_copy_now_and_telegram(self):
         a, b = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
         orig = FP.FastPath.__init__
@@ -186,7 +188,15 @@ class PaperUnchangedWithInstantAlerts(PaperUnchanged):
 class TelegramTiers(Digest):
     """Telegram gets first buys of 1 SOL or more, their sells and every [COPY NOW]; each line starts with its tier."""
 
+    strong_only = False                                              # these tests cover every tier; StrongOnly below covers the default
+
     def make(self, n_wallets, liq=25000.0, cant=None, rug=None):
+        p = mock.patch.object(FP, "TG_STRONG_ONLY", getattr(self, "strong_only", False))
+        p.start()
+        self.addCleanup(p.stop)
+        p = mock.patch.object(FP, "TG_NOW_NO_SELLER", getattr(self, "now_no_seller", False))
+        p.start()
+        self.addCleanup(p.stop)
         fp = self.make_c1(n_wallets)
         self.got, self.asked = [], []
         fp.tg = lambda title, msg, cid=None: self.got.append(msg)
@@ -362,6 +372,7 @@ class TelegramTiers(Digest):
         self.assertEqual(rebuilt.bought, fp.bought)
 
     def test_the_settings(self):
+        self.assertTrue(FP.TG_STRONG_ONLY and FP.TG_NOW_NO_SELLER)
         self.assertEqual((FP.TG_MIN_SOL, FP.STRONG_WALLETS, FP.STRONG_WINDOW_S, FP.STRONG_TOP_SOL, FP.STRONG_MIN_LIQ),
                          (1.0, 3, 600.0, 2.0, 5000.0))
         self.assertEqual((FP.TG_RUG_FILTER, FP.TG_SOLD_MIN), (True, 3))
@@ -403,3 +414,112 @@ class FollowCantSellWiring(TelegramTiers):
         self.assertTrue(self.line(0).startswith("🟡 C1-01 BUY "))
         self.assertEqual(self.helius, [])
         self.assertEqual(checks, {})
+
+
+class StrongOnly(Digest):
+    """TG_STRONG_ONLY: Telegram gets only final-🔴 buys and [COPY NOW], and the sells of buys it sent."""
+    strong_only = True
+    now_no_seller = True
+    make, trade, scenario, line = TelegramTiers.make, TelegramTiers.trade, TelegramTiers.scenario, TelegramTiers.line
+
+    def run3(self, **kw):
+        """3 C1 wallets first-buy one coin (1.2 SOL each, 1 min apart); wallet 0 sells at the end; consensus at 3."""
+        fp = self.make(3, **kw)
+        fp.consensus = FP.Consensus(3, last=fp.consensus.last)
+        a = coin(70)
+        for i in range(3):
+            self.trade(fp, i, a, i + 1, 1.2)
+            self.clk.t += 60
+        for i in range(3):
+            self.trade(fp, i, a, i + 9, 1.0, buy=False)
+        return fp
+
+    def test_only_strong_goes_and_the_sells_of_what_was_sent(self):
+        fp = self.run3()
+        starts = [m.split("\n")[0] for m in self.got]
+        self.assertEqual([x.split(" · ")[0] for x in starts[:2]], ["🔴 STRONG", "🔴 STRONG"])   # 3rd buy (3 wallets) and the [COPY NOW]
+        self.assertTrue("BUY" in starts[0] and "[COPY NOW]" in starts[1])
+        self.assertEqual(len(self.got), 3)                           # + the sell of C1-03, the only sent buy; C1-01 and C1-02 sells stay out
+        self.assertTrue(self.got[2].split("\n")[0].startswith("🟢 C1-03 SELL") or "C1-03 SELL" in self.got[2].split("\n")[0])
+
+    def test_non_strong_buys_and_their_sells_stay_out(self):
+        self.run3(liq=4900.0)                                        # liquidity under STRONG_MIN_LIQ: every call is 🟡
+        self.assertEqual(self.got, [])
+
+    def test_rug_downgraded_strong_is_not_sent(self):
+        self.scenario(True, 3)                                       # 3 of 4 / 5 callers sold: buys 4, 5 and the [COPY NOW] are ⚠️
+        self.assertFalse(any("already sold" in m or m.startswith("🟡") for m in self.got))
+        self.assertTrue(self.got)
+
+    def test_off_sends_everything_again(self):
+        self.strong_only = False
+        _, _, off, _ = self.scenario(True, 3)
+        self.strong_only = True
+        _, _, on, _ = self.scenario(True, 3)
+        self.assertLess(len(on), len(off))
+        self.assertTrue(set(on) <= set(off) or all(m in off for m in on))
+
+    def test_files_pushes_and_tiers_identical_either_way(self):
+        self.strong_only = False
+        off = self.scenario(True, 3)
+        self.strong_only = True
+        on = self.scenario(True, 3)
+        self.assertEqual(on[0], off[0])                              # calls, now-pushes, digests byte for byte
+        self.assertEqual(on[1], off[1])                              # ntfy
+        self.assertEqual(on[3], off[3])                              # calls.jsonl keeps the tier
+
+    def test_a_restart_remembers_which_buys_were_strong(self):
+        fp = self.run3()
+        again = self.make(3)                                         # same folder
+        self.assertEqual(again.tg_sent, {("C1-03", coin(70))})
+
+    def now_run(self, n_sold, **kw):
+        """5 wallets first-buy one coin (1.2 SOL, 20 s apart); n_sold of the first two sell before the 4th buy. Returns (files, ntfy, Telegram)."""
+        self.dir = Path(tempfile.mkdtemp(prefix="nowsell-"))
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.clk.t = 1796058600.0
+        fp = self.make(5)
+        fp.consensus = FP.Consensus(5, last=fp.consensus.last)
+        a = coin(80)
+        for i in range(2):
+            self.trade(fp, i, a, i + 1, 1.2)
+            self.clk.t += 20
+        for i in range(n_sold):
+            self.trade(fp, i, a, i + 4, 1.2, buy=False)
+            self.clk.t += 20
+        for j, i in enumerate((2, 3, 4)):
+            self.trade(fp, i, a, j + 8, 1.2)
+            self.clk.t += 20
+        files = {p.name: p.read_bytes() for p in sorted(self.dir.glob("*.jsonl"))}
+        return files, list(self.pushes), list(self.got)
+
+    def test_one_seller_blocks_the_copy_now_only(self):
+        files, pushes, got = self.now_run(1)
+        self.assertEqual(len(FP.read_rows(self.dir / FP.NOWS)), 1)   # it fired (ntfy)
+        self.assertFalse(any("[COPY NOW]" in m for m in got))
+        self.assertTrue(any(" BUY " in m for m in got))              # the STRONG buys still go
+
+    def test_no_seller_sends_the_strong_copy_now(self):
+        _, _, got = self.now_run(0)
+        self.assertEqual(len([m for m in got if "[COPY NOW]" in m]), 1)
+
+    def test_single_wallet_strong_buy_unaffected(self):
+        fp = self.make(1)
+        a = coin(81)
+        self.trade(fp, 0, a, 1, 2.5)                                 # STRONG_TOP wallet, 2.5 SOL
+        self.assertTrue(self.got[0].startswith("🔴 STRONG · C1-01 BUY"))
+
+    def test_off_and_files_identical(self):
+        on = self.now_run(1)
+        self.now_no_seller = False
+        off = self.now_run(1)
+        self.assertEqual(on[0], off[0])
+        self.assertEqual(on[1], off[1])
+        self.assertTrue(any("[COPY NOW]" in m for m in off[2]))
+        self.assertFalse(any("[COPY NOW]" in m for m in on[2]))
+
+    def test_a_restart_remembers_the_seller(self):
+        self.now_run(1)
+        fp = self.make(5)
+        self.assertIn("C1-01", fp.sold_tags[coin(80)])
+

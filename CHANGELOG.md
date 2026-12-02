@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Telegram, strong only (`TG_STRONG_ONLY = True` in research/copy/fastpath.py): Telegram gets only buys and
+  [COPY NOW] whose final tier is STRONG (a rug-filter downgrade is not sent) and the sells of buys it sent.
+  calls.jsonl, ntfy, digests and paper files unchanged. False = as before.
 - Desk tab, TradingView style: today's tickers on the left (find box: Enter charts any
   ticker), a candle chart in the middle (1m, 5m, 1D; session VWAP, EMA 9 and 20, volume;
   pre-market, prior-day and opening-range levels plus the slip's entry, stop and target),
