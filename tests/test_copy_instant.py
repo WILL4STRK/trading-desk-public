@@ -215,7 +215,7 @@ class TelegramTiers(Digest):
         self.assertEqual(self.got, [])
         self.assertEqual([r["tg"] for r in FP.read_rows(self.dir / FP.CALLS)], [None, None])   # the Terminal has both
         self.trade(fp, 0, b, 3, 1.0)
-        self.assertEqual(self.line(0), "🟡 C1-01 BUY S%s · 1.00 SOL · $0.0002000 · liq $25k" % b[:3])
+        self.assertEqual(self.line(0), "🟡 C1-01 BUY S%s · 1.00 SOL · $0.0002000 · liq $25k · mcap ?" % b[:3])
         self.assertEqual(self.got[0].split("\n")[1], "https://dexscreener.com/solana/" + b)
         self.assertEqual(self.asked, [])                             # not a STRONG candidate: no can't-sell check
 
@@ -225,10 +225,10 @@ class TelegramTiers(Digest):
         self.trade(fp, 0, a, 1, 1.0)
         self.trade(fp, 0, b, 2, 1.0)
         self.trade(fp, 0, a, 3, 1.5, buy=False)                      # 1.5x the buy's own price
-        self.assertEqual(self.line(2), "🟢 C1-01 SELL S%s · 1.50 SOL · +50%% since call · $0.0003000" % a[:3])
+        self.assertEqual(self.line(2), "🟢 C1-01 SELL S%s · 1.50 SOL · +50%% since call · $0.0003000 · mcap ?" % a[:3])
         fp2 = self.make(1)                                           # a restart: b's buy was sent, so its sell goes
         self.trade(fp2, 0, b, 4, 0.5, buy=False)
-        self.assertEqual(self.line(0), "⚪ C1-01 SELL S%s · 0.50 SOL · -50%% since call · $0.00010000" % b[:3])
+        self.assertEqual(self.line(0), "⚪ C1-01 SELL S%s · 0.50 SOL · -50%% since call · $0.00010000 · mcap ?" % b[:3])
 
     def test_strong_three_wallets_in_ten_minutes(self):
         fp = self.make(3)
@@ -239,7 +239,7 @@ class TelegramTiers(Digest):
         self.clk.t += 240
         self.trade(fp, 2, a, 3, 1.2)
         self.assertEqual([self.line(i)[:1] for i in range(3)], ["🟡", "🟡", "🔴"])
-        self.assertEqual(self.line(2), "🔴 STRONG · C1-03 BUY S%s · 1.20 SOL · 3 wallets in 6 min · $0.0002400 · liq $25k" % a[:3])
+        self.assertEqual(self.line(2), "🔴 STRONG · C1-03 BUY S%s · 1.20 SOL · 3 wallets in 6 min · $0.0002400 · liq $25k · mcap ?" % a[:3])
         self.assertEqual(self.asked, [a])
 
     def test_strong_a_top_five_wallet_with_two_sol(self):
@@ -272,7 +272,7 @@ class TelegramTiers(Digest):
             self.trade(fp, i, a, i + 1, 0.3)
             self.clk.t += 60
         self.assertEqual(len(self.got), 1)                           # only the [COPY NOW]: each buy was under 1 SOL
-        self.assertEqual(self.line(0), "🔴 STRONG · [COPY NOW] S%s · 3 wallets in 2 min · $0.0002000 · liq $25k" % a[:3])
+        self.assertEqual(self.line(0), "🔴 STRONG · [COPY NOW] S%s · 3 wallets in 2 min · $0.0002000 · liq $25k · mcap ?" % a[:3])
 
     def scenario(self, filter_on, n_sold):
         """5 wallets first-buy one coin (1.2 SOL each); n_sold of the first three sell before the 4th and 5th buy.

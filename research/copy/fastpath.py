@@ -29,13 +29,16 @@ CONSENSUS_WINDOW_S, a "[COPY NOW]" ntfy push goes out at once (one per coin per 
 a second): first buys of at least TG_MIN_SOL, the sells of those positions, and every [COPY NOW]. Each starts with a tier:
 🔴 STRONG (STRONG_WALLETS C1 wallets in 10 min, or a STRONG_TOP wallet with STRONG_TOP_SOL or more; and no rug badge,
 liquidity at least STRONG_MIN_LIQ, can't-sell check clear), 🟡 normal, 🟡 ⚠️ creator rug history; sells 🟢 in profit since
-the buy call, ⚪ not. The Terminal still shows every call.
+the buy call, ⚪ not. Each Telegram message carries the market cap from the same DexScreener read as its price and
+liquidity ("mcap ?" if none) and ends with the time it was built, "🕒 23:31:07 ET (04:31:07Z)"; no disclaimer line (ntfy
+pushes and the digest keep it). The Terminal still shows every call.
 Rug filter (Telegram text only; not yet registered in docs/MEME.md): a STRONG buy or a [COPY NOW] whose calling wallets have mostly already sold
 (TG_SOLD_MIN or more of them, and at least half, sold the coin before the alert) goes out as "🟡 ⚠️ ..." with the line "⚠️ 3 of 5 callers already
 sold". The check reads only the calls already written, no network, so it always answers. calls.jsonl, now-pushes.jsonl,
 ntfy, the digest and the paper files are untouched; calls.jsonl keeps the unfiltered tier. TG_RUG_FILTER = False turns it off.
 """
 import base64
+import datetime
 import json
 import os
 import queue
@@ -44,6 +47,7 @@ import statistics
 import struct
 import threading
 import time
+import zoneinfo
 from pathlib import Path
 
 from research.copy import common as C
@@ -94,7 +98,8 @@ STRONG_WINDOW_S = 600.0
 STRONG_TOP = tuple("C1-%02d" % i for i in range(1, 6))   # ... or one of these wallets bought STRONG_TOP_SOL or more,
 STRONG_TOP_SOL = 2.0
 STRONG_MIN_LIQ = 5000.0        # and the coin has no rug badge, liquidity at least this (USD) and no can't-sell reason
-TG_RUG_FILTER = True           # Telegram text only: mark a STRONG / [COPY NOW] when its callers mostly sold already
+NEW_YORK = zoneinfo.ZoneInfo("America/New_York")   # the Telegram build time (needs tzdata on Windows; installed)
+TG_RUG_FILTER = True          # Telegram text only: mark a STRONG / [COPY NOW] when its callers mostly sold already
 TG_SOLD_MIN = 3                # ... at least this many of its calling wallets sold the coin before the alert
 CANT_SELL_TTL_S = 600.0        # the fast path's own can't-sell answers are reused this long (unknown ones are not kept)
 _lock = threading.Lock()
@@ -324,21 +329,36 @@ def _liq(x):
     return "liq ?" if x is None else "liq $%dk" % round(x / 1000.0)
 
 
-def tg_text(tier, tag, side, symbol, mint, sol, px_usd, liq=None, n_wallets=1, span_s=0, since=None, rug=None, now=False, warn=None):
-    """One Telegram message: the tier line, rug badges (if any), the DexScreener link, the disclaimer.
-    "🔴 STRONG · C1-07 BUY SYMBOL · 2.4 SOL · 3 wallets in 6 min · $price · liq $xk"; a sell starts 🟢 (in profit
-    since the buy call) or ⚪; now=True: a [COPY NOW] line."""
+def _mcap(x):
+    if not x:
+        return "mcap ?"
+    return "mcap $%dk" % round(x / 1000.0) if x < 999500 else "mcap $%.1fM" % (x / 1e6)
+
+
+def _built(t):
+    """"🕒 23:31:07 ET (04:31:07Z)": the time a Telegram message was built, New York time (DST-correct) with UTC."""
+    u = datetime.datetime.fromtimestamp(t, datetime.timezone.utc)
+    return "🕒 %s ET (%sZ)" % (u.astimezone(NEW_YORK).strftime("%H:%M:%S"), u.strftime("%H:%M:%S"))
+
+
+def tg_text(tier, tag, side, symbol, mint, sol, px_usd, liq=None, n_wallets=1, span_s=0, since=None, rug=None, now=False, warn=None,
+            mcap=None, t=None):
+    """One Telegram message: the tier line, rug badges (if any), the DexScreener link, the time it was built (t; _built).
+    "🔴 STRONG · C1-07 BUY SYMBOL · 2.4 SOL · 3 wallets in 6 min · $price · liq $xk · mcap $yk"; a sell starts 🟢 (in profit
+    since the buy call) or ⚪; now=True: a [COPY NOW] line. No disclaimer here (ntfy pushes and digests keep it)."""
     wallets = " · %d wallets in %d min" % (n_wallets, max(1, int(round(span_s / 60.0)))) if n_wallets >= 2 else ""
     if side == "sell":
-        line = "%s %s SELL %s · %.2f SOL · %s since call · %s" % (
+        line = "%s %s SELL %s · %.2f SOL · %s since call · %s · %s" % (
             "🟢" if since is not None and since > 0 else "⚪", tag, symbol, sol,
-            "?" if since is None else "%+.0f%%" % since, _usd(px_usd))
+            "?" if since is None else "%+.0f%%" % since, _usd(px_usd), _mcap(mcap))
     elif now:
-        line = "%s[COPY NOW] %s%s · %s · %s" % (TG_PREFIX[tier], symbol, wallets, _usd(px_usd), _liq(liq))
+        line = "%s[COPY NOW] %s%s · %s · %s · %s" % (TG_PREFIX[tier], symbol, wallets, _usd(px_usd), _liq(liq), _mcap(mcap))
     else:
-        line = "%s%s BUY %s · %.2f SOL%s · %s · %s" % (TG_PREFIX[tier], tag, symbol, sol, wallets, _usd(px_usd), _liq(liq))
+        line = "%s%s BUY %s · %.2f SOL%s · %s · %s · %s" % (TG_PREFIX[tier], tag, symbol, sol, wallets, _usd(px_usd), _liq(liq),
+                                                       _mcap(mcap))
     badges = "; ".join([b["text"] for b in _badges(rug)] + ([warn] if warn else [])) if side != "sell" else ""
-    return "%s\n%shttps://dexscreener.com/solana/%s\n%s" % (line, badges + "\n" if badges else "", mint, C.ALERT_DISCLAIMER)
+    return "%s\n%shttps://dexscreener.com/solana/%s%s" % (line, badges + "\n" if badges else "", mint,
+                                                        "" if t is None else "\n" + _built(t))
 
 
 def wallets_within(buys, t, window=STRONG_WINDOW_S):
@@ -633,10 +653,11 @@ class FastPath:
             tier = tg_tier(n_w, tag, s["sol"], rug, q.get("liq"), lambda: self.cant_sell(mint))
             warn = self.sold_warn(mint, [x[1] for x in lst])          # the logged tier stays as it was; only the text changes
             tg_msg = tg_text(tg_warn_tier(tier, warn), tag, "buy", q.get("symbol") or sym, mint, s["sol"], px_usd,
-                             q.get("liq"), n_w, span, rug=rug, warn=warn)
+                             q.get("liq"), n_w, span, rug=rug, warn=warn, mcap=q.get("mcap"), t=self.clock())
         elif self.tg and s["side"] == "sell" and (tag, mint) in self.tg_buys:
             tier = "sell"
-            tg_msg = tg_text(None, tag, "sell", q.get("symbol") or sym, mint, s["sol"], px_usd, since=since)
+            tg_msg = tg_text(None, tag, "sell", q.get("symbol") or sym, mint, s["sol"], px_usd, since=since,
+                             mcap=q.get("mcap"), t=self.clock())
         row = {"id": cid, "tag": tag, "arm": role["arm"], "wallet": wallet, "sig": sig, "mint": mint,
                "symbol": q.get("symbol") or sym, "side": s["side"], "sol": round(s["sol"], 9), "tokens": s["tokens"],
                "own_px_sol": own, "own_px_usd": own * sol_usd if sol_usd else None, "sol_usd": sol_usd,
@@ -662,11 +683,12 @@ class FastPath:
         if first:
             members = self.consensus.add(mint, tag, s.get("ts") or t_push, row)
             if members:
-                self.push_now(members, row)
+                self.push_now(members, row, mcap=q.get("mcap"))
         return row
 
-    def push_now(self, members, row, now=None):
-        """The [COPY NOW] push, sent at once (not held for the digest); the same cap and ntfy block as the digest."""
+    def push_now(self, members, row, now=None, mcap=None):
+        """The [COPY NOW] push, sent at once (not held for the digest); the same cap and ntfy block as the digest.
+        mcap: from the same DexScreener read as row's px_push and liq (Telegram text only, never written to a file)."""
         now = self.clock() if now is None else now
         title, msg = now_text(members, row.get("symbol") or row["mint"][:6], row["mint"], row.get("px_push"),
                               row.get("creator_rugs"))
@@ -694,7 +716,7 @@ class FastPath:
             warn = self.sold_warn(row["mint"], [m[1] for m in members])
             self.tg(title, tg_text(tg_warn_tier(tier, warn), None, "buy", row.get("symbol") or row["mint"][:6], row["mint"], 0,
                                    row.get("px_push"), row.get("liq"), len(members), members[-1][0] - members[0][0],
-                                   rug=rug, now=True, warn=warn), rec["id"])
+                                   rug=rug, now=True, warn=warn, mcap=mcap, t=self.clock()), rec["id"])
         return rec
 
     def sold_warn(self, mint, tags):

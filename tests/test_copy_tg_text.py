@@ -24,7 +24,8 @@ class Pieces(unittest.TestCase):
         self.assertEqual(FP._mcap(0), "mcap ?")
         self.assertEqual(FP._mcap(123456.0), "mcap $123k")
         self.assertEqual(FP._mcap(999400.0), "mcap $999k")
-        self.assertEqual(FP._mcap(1250000.0), "mcap $1.3M")
+        self.assertEqual(FP._mcap(999600.0), "mcap $1.0M")
+        self.assertEqual(FP._mcap(1260000.0), "mcap $1.3M")
 
     def test_built_time_new_york_with_utc(self):
         self.assertEqual(FP._built(utc(2026, 12, 2, 4, 31, 7)), "🕒 23:31:07 ET (04:31:07Z)")     # EST, the day before in NY

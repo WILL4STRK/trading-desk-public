@@ -113,7 +113,7 @@ def load_roles(lists=("C1",), paths=None, check=C.frozen_check):
 # ---- prices -----------------------------------------------------------------------------------------------------------------
 
 def dex_prices(mints, http=C.http_json, clock=time.time):
-    """{mint: {px, liq, native (SOL per token), pool, symbol, t}} from DexScreener, the pair with the most liquidity.
+    """{mint: {px, liq, native (SOL per token), pool, symbol, t, mcap}} from DexScreener, the pair with the most liquidity.
     `t` is the local time the answer arrived (the sample time). SOL's own USD price converts non-SOL quotes."""
     out = {}
     ms = [m for m in dict.fromkeys(mints) if C.B58.match(m)]
@@ -149,7 +149,8 @@ def dex_prices(mints, http=C.http_json, clock=time.time):
             except ValueError:
                 pass
             out[m] = {"px": px, "liq": (p.get("liquidity") or {}).get("usd"), "native": native, "pool": p.get("pairAddress"),
-                      "symbol": (p.get("baseToken") or {}).get("symbol") or m[:6], "t": t}
+                      "symbol": (p.get("baseToken") or {}).get("symbol") or m[:6], "t": t,
+                      "mcap": p.get("marketCap") or p.get("fdv")}       # Telegram text only; the paper engine never reads it
     return out
 
 
