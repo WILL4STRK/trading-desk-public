@@ -1871,3 +1871,78 @@ judge it on **forward** data only, with its own pre-registration, and must treat
 Chainstack's history depth is not known in advance (its docs give a retention floor near `firstAvailable`); a transaction it cannot
 return is counted and the coin is dropped. The units are by the docs; 26.E item 2 checks them once. Any change to this section after a
 result is seen is logged in docs/CHANGES.md and restarts the ledger.
+
+### 26.1 Amendment, 2026-12-02 (before any scan candidate data exists): provider Alchemy, and a deliberate narrowing to fit its free plan
+
+**Why.** The hand dry run of 26.E item 2 (scan day 2026-12-01, a tool test, 0 candidates, never part of the series) showed that the
+Chainstack free plan answers HTTP 403 to `getSignaturesForAddress` and returns nothing for an old `getTransaction`, so 26.B cannot run
+there. No candidate, no wallet and no scan result exists. A read-only probe of Alchemy's free endpoint showed that both methods answer
+for data two days old. **What was seen before this amendment:** page counts, signature counts and block times of the pool address
+of three runners of the dry-run day, and three `getTransaction` replies whose contents were not read. No wallet, swap or P&L was
+looked at. Costed at the figures the user stated and the docs give, the full 26.A/26.B scheme needs about 2.5M to 7.5M
+`getTransaction` calls a month, which is 100M to 300M CU against a free plan of about 30M CU, and above its throughput limit. So the
+scan is narrowed **by cost, not by any result**. This section replaces what it names and nothing else. The section 0 rules, the
+no-Helius rule, the secrets rule, the isolation of 26 and "candidates only, never a result" all stay.
+
+**T26.1.** The author time of the commit that adds this heading (read from git). The code changes, the tests and every scan output
+come after it.
+
+**26.1.A Provider.** Alchemy (Solana mainnet, free plan). The endpoint is read at run time from `C:\Trading\secrets\alchemy.url`,
+with the same mask as 26: never committed, printed or logged. **Chainstack is dropped:** no Chainstack call is made from this
+amendment on, and `chainstack.url` is no longer read. Methods stay `getSignaturesForAddress` and `getTransaction` (jsonParsed,
+`maxSupportedTransactionVersion` as in `common.TX_VERSION`), and nothing else (no `getFirstAvailableBlock`; no billing probe).
+
+**26.1.B Budget (formulas of the dashboard's figures; no number is invented).** The figures are kept in
+`C:\Trading\research\scan\cu.json`: `cu_sig` (CU of one `getSignaturesForAddress`), `cu_tx` (CU of one `getTransaction`), `monthly_free_cu`
+`M`, and `cups` (the plan's CU per second), each with `verified` true or false. **A real (non-dry) run refuses to start unless all
+four are `verified` true.** The dry run may use provisional figures and says so in its summary. Provisional values at the date of
+this amendment (the user's figures and Alchemy's current docs table, which conflict with older copies of the same table, so they
+are **unverified**): `cu_sig` 40, `cu_tx` 40, `M` 30,000,000, `cups` 300.
+- **Day cap = 0.4 x M / 30** CU (400,000 CU at the provisional `M`). A call that could take the day past the cap is not sent; the
+  run ends for the day there and counts what it skipped.
+- **Pace: at most 0.5 x cups / max(`cu_sig`, `cu_tx`)** requests a second (3.75 at the provisional figures), one process.
+- Phase 2 (early buyers of runners) may use at most **75 %** of the day cap; phase 3 (wallet histories) gets the rest of it.
+  A coin that would use more than `30 x cu_sig + 500 x cu_tx` CU is dropped and counted (its 500 is the early window of 26.1.C,
+  its 30 the page cap there).
+- Provider trouble as in 26.C: 429 or server error retried after 1, 2, 4, 8 s; three failed calls in a row end the run
+  (`provider_stop`). A 429 is **not** a reason to raise the pace.
+- Logged: calls and CU per call type and phase (booked at the cu.json figures), plus, for the dry run, the CU the dashboard shows
+  (read by the user), so the booked and the charged figures can be compared once.
+
+**26.1.C Narrowing of 26.A (the only changes to 26.A, each forced by the budget).**
+1. **Pool address only.** The mint's own history is never paged. The pool is the `pool` of the coin's first sighting line.
+2. **Early window replaced.** The 26.A windows (first 30 min of the pool; 6 h before the run) are replaced by: the **first 400
+   successful transactions** of the pool address counted from its earliest signature (pool creation), **plus up to 100**
+   successful transactions of the pool in `[max(t_c, t_run - 6 h), t_run)`, the earliest 100 of that window; a transaction in both
+   counts once. Nothing else is fetched for a coin. The pool's signatures are paged from the newest backwards (1,000 a page,
+   `before`) to its earliest; a pool that is not reached in **30** pages is dropped and counted. Failed transactions (`err` set) are
+   filtered before any fetch.
+3. **At most 20 runners a day**, in SHA-256(mint) order as in 26.C. Phase 1 (candles, no CU) still covers every coin of the day, so
+   the runners above 20 are **counted as `skipped_runner_limit`**, not hidden. A runner cut off by the day cap is `skipped_cap`.
+4. **Exclusions** keep their order and meaning, on what is fetched: 1 creator and dev (RugCheck `creator`, plus the fee payer of
+   the **pool's** earliest transaction in place of the mint's); 2 bots and MEV (more than 20 swaps in 60 s, or a same-slot sandwich on
+   2 or more slots, read from the fetched early transactions); 3 heavy (more than 50 swaps of one mint in one UTC day, read from the
+   fetched transactions); 4 exchange (10,000 or more signatures in the history window, checked only when a history is read);
+   5 not niche (the top 100 early buyers by SOL spent, from the ledger).
+5. **Score.** A wallet is looked at for P&L only when, after exclusions, it has been an early buyer of **at least 5 distinct
+   runners accumulated across scan days** (the ledger of 26.A item 2). For those wallets, in SHA-256(address) order, **at most 20 a
+   day** and inside the phase 3 budget, the wallet's swaps are read from `D0` to the scan time (signatures paged, at most 11 pages;
+   `getTransaction` only for its successful signatures) and the score is 19.A's: **positive realized P&L**, average-cost basis in
+   SOL. A wallet with **more than 300** successful transactions in that window is **not scored** and counted `too_active` (this
+   replaces the 3,000 of 19.1, which does not fit the budget). A wallet that reached 5 runners but was not read that day (day cap or
+   the 20) is counted and read on a later day; it is never listed as a candidate unread.
+6. Items 1 to 3 and 5 of 26.A (runner, `t_run`, buy and sell definition, one-day-at-a-time selection, no backfill, cumulative
+   ledger, the output files of 26.D) are unchanged. The first real day is still the first day after the user's review.
+
+**26.1.D Dry run.** Scan day **2026-12-01** is run once by hand into `C:\Trading\research\scan\dryrun\` with the new code, its own
+ledger (the Chainstack dry-run files stay as they are and are not reused), as **a tool test only**. It is reported: calls and booked
+CU by type and phase, coins, runners, skipped counts, wallets read, and the CU the user reads on Alchemy's dashboard for the same
+calls. **It is never used as candidates or results.** With one day the 5-runner bar will not be reached, so phase 3 is exercised
+by the unit tests only.
+
+**26.1.E Limits.** This narrowing is large: 20 runners a day instead of about 41, 500 transactions a runner instead of up to
+8,000, no mint history, and a 300-transaction bound on histories. Early buyers seen only in the first 400 transactions are a biased
+sample (the very first buyers of the busiest pools, snipers and bots, dominate it), and the 5-runner bar over a ledger of at most
+20 runners a day will be met rarely. That is accepted as the price of the free plan; the list stays an input for a later
+pre-registered study and never a result. Any change to this section after a result is seen is logged in docs/CHANGES.md and
+restarts the ledger.
