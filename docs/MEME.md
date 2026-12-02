@@ -1921,8 +1921,8 @@ are **unverified**): `cu_sig` 40, `cu_tx` 40, `M` 30,000,000, `cups` 300.
    the runners above 20 are **counted as `skipped_runner_limit`**, not hidden. A runner cut off by the day cap is `skipped_cap`.
 4. **Exclusions** keep their order and meaning, on what is fetched: 1 creator and dev (RugCheck `creator`, plus the fee payer of
    the **pool's** earliest transaction in place of the mint's); 2 bots and MEV (more than 20 swaps in 60 s, or a same-slot sandwich on
-   2 or more slots, read from the fetched early transactions); 3 heavy (more than 50 swaps of one mint in one UTC day, read from the
-   fetched transactions); 4 exchange (10,000 or more signatures in the history window, checked only when a history is read);
+   2 or more slots) and 3 heavy (more than 50 swaps of one mint in one UTC day), both read, as in 19.A, from a wallet's own history in
+   phase 3 (the only place its swaps are fetched); 4 exchange (10,000 or more signatures in the history window, checked only when a history is read);
    5 not niche (the top 100 early buyers by SOL spent, from the ledger).
 5. **Score.** A wallet is looked at for P&L only when, after exclusions, it has been an early buyer of **at least 5 distinct
    runners accumulated across scan days** (the ledger of 26.A item 2). For those wallets, in SHA-256(address) order, **at most 20 a
