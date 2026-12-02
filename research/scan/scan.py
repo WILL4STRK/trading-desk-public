@@ -166,6 +166,7 @@ class Chainstack:
                 r = self.post(self.url, {"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
             except RuntimeError as e:
                 err = C.mask(e)
+                self.rpc_errors["%s: %s" % (method, err)[:100]] += 1
             else:
                 e = r.get("error") if isinstance(r, dict) else {"code": 0, "message": "bad reply"}
                 if not e:
