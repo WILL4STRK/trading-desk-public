@@ -160,6 +160,58 @@ def _append(name, row):
         fh.write(line)
 
 
+_closed_seen = {}      # shadows.jsonl path -> [bytes read so far, set of closed ids]
+
+
+def shadow_id(row):
+    """(key, policy, entry ts): one shadow entry. A close line with the same id is a duplicate (docs/MEME.md 4.2)."""
+    try:
+        return row["key"], row["policy"], float(row["ts"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def first_closes(rows):
+    """rows without the later close lines of an entry; the first one in the file is the close the paper logic took."""
+    seen, out = set(), []
+    for r in rows:
+        i = shadow_id(r)
+        if i is not None:
+            if i in seen:
+                continue
+            seen.add(i)
+        out.append(r)
+    return out
+
+
+def _closed_ids():
+    """The set of closed shadow ids in shadows.jsonl. Cached per file and extended by byte offset, so a pass reads
+    only the lines written since the last one. A half-written last line is left for the next call."""
+    path = folder() / "shadows.jsonl"
+    ent = _closed_seen.setdefault(str(path), [0, set()])
+    try:
+        with path.open("rb") as fh:
+            if fh.seek(0, SEEK_END) < ent[0]:          # the file shrank or was replaced: start over
+                ent[0], ent[1] = 0, set()
+            fh.seek(ent[0])
+            data = fh.read()
+    except FileNotFoundError:
+        return ent[1]
+    except OSError as exc:
+        log.warning("Could not read shadows.jsonl: %s", exc)
+        return ent[1]
+    end = data.rfind(bytes([10])) + 1
+    for line in data[:end].splitlines():
+        try:
+            i = shadow_id(json.loads(line.decode("utf-8")))
+        except (ValueError, RecursionError, UnicodeDecodeError, AttributeError):
+            continue
+        if i is not None:
+            ent[1].add(i)
+    ent[0] += end
+    return ent[1]
+
+
 def _jsonl(name):
     rows, skipped = [], 0
     try:
@@ -673,6 +725,11 @@ def _run(now, fetch, demo=False):
     careful = books["careful"]
     first_careful_close = len(careful["closed"])
     tracked, shadows = s.get("tracked") or {}, s.get("shadows") or []
+    done = _closed_ids()                          # a close written before a failed save or a kill: drop, never close twice
+    stale = [sh for sh in shadows if shadow_id(sh) in done]
+    if stale:
+        shadows[:] = [sh for sh in shadows if shadow_id(sh) not in done]
+        log.warning("memecoins: %d shadow(s) already closed in shadows.jsonl dropped from the open list", len(stale))
     screens = read_json(folder() / "screens.json", {}) or {}
     out = {"new": 0, "shadows_opened": 0, "shadows_closed": 0, "bought": 0, "sold": 0}
 
@@ -730,7 +787,10 @@ def _run(now, fetch, demo=False):
         sh.update(exit_at=_iso(ts), exit_ts=ts, exit_px=px, why=why,
                   net_pct=round(R.net_pct(sh["px"], px, cost_pct(st, sh["chain"], sh["policy"])), 3))
         shadows.remove(sh)
-        _append("shadows.jsonl", sh)
+        i = shadow_id(sh)
+        if i not in done:
+            _append("shadows.jsonl", sh)
+            done.add(i)
         tracked.get(sh["key"], {}).get("cool", {})[sh["policy"]] = ts + R.COOLDOWN_MIN * 60
         out["shadows_closed"] += 1
 
@@ -1253,7 +1313,7 @@ def forward(rows=None):
             sig = None
         if sig and _fw_cache.get("sig") == sig:
             return _fw_cache["out"]
-        out = forward(_jsonl("shadows.jsonl"))
+        out = forward(first_closes(_jsonl("shadows.jsonl")))
         _fw_cache.update(sig=sig, out=out)
         return out
     out = {}
@@ -1372,7 +1432,7 @@ def _view_fresh():
     acct = s.get("account") or _new_account(st["meme_starting_balance"])
     tracked = s.get("tracked") or {}
     screens = read_json(folder() / "screens.json", {}) or {}
-    rows = _jsonl("shadows.jsonl")
+    rows = first_closes(_jsonl("shadows.jsonl"))
     fw = forward(rows)
     pol, why = policy(st)
     eq = equity(st, acct, tracked)
