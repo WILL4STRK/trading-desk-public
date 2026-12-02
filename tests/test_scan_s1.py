@@ -355,14 +355,75 @@ class Run(Temp):
         self.assertNotIn("fail", ch.tx_sigs)
         self.assertEqual(dev, {C.fee_payer(ch.txs["a000"])})                # fee payer of the pool's earliest transaction
 
-    def test_a_pool_not_reached_in_30_pages_is_dropped(self):
+    def test_a_pool_not_reached_in_60_pages_is_dropped(self):
         ch = Chain()
-        for i in range(31_000):
+        for i in range(61_000):
             ch.sigs.setdefault("POOL", []).append({"signature": "s%05d" % i, "blockTime": 10 + i, "err": None})
         ch.sigs["POOL"].sort(key=lambda s: -s["blockTime"])
         with self.assertRaises(S.HistoryTooLong):
             S.coin_early(rpc(ch), mint(0), "POOL", 0, 10 ** 6, None)
         self.assertEqual(ch.calls.count("getSignaturesForAddress"), S.POOL_PAGES)
+
+    def test_heavy_pool_is_dropped_listed_and_not_retried(self):
+        w = World()
+        for i in range(61_000):
+            w.ch.sigs["P3"].append({"signature": "h%05d" % i, "blockTime": A - 86400 + 4 * 3600 - 7000 + i % 5000, "err": None})
+        w.ch.sigs["P3"].sort(key=lambda x: (-x["blockTime"], x["signature"]))
+        w, led, m, s, rows = self.go(world=w)
+        self.assertEqual(s["dropped_history"], 1)
+        self.assertEqual(s["dropped_history_list"], [{"mint": mint(3), "pool": "P3"}])
+        self.assertEqual(led.status("solana:" + mint(3)), "dropped_history")
+        self.assertEqual(w.ch.pages.count("P3"), S.POOL_PAGES)
+        self.assertEqual(s["failed_once"], 0)
+        w2, led2, m2, s2, _ = self.go(world=w, ledger=led)                      # a rerun does not retry it
+        self.assertEqual(w.ch.pages.count("P3"), S.POOL_PAGES)
+        self.assertEqual(s2["runners"], 6)
+
+    def test_persistent_failure_is_retried_once_the_next_day_then_dropped(self):
+        w = World()
+        real = w.ch.post
+        bad = {"on": True}
+
+        def post(url, body):
+            if bad["on"] and body["method"] == "getSignaturesForAddress" and body["params"][0] == "P2":
+                raise RuntimeError("HTTP 429")
+            return real(url, body)
+        w.ch.post = post
+        w, led, m, s, rows = self.go(world=w)
+        k = "solana:" + mint(2)
+        self.assertEqual((led.status(k), s["failed_once"], s["dropped_fail"], s["done"]), ("failed_once", 1, 0, 5))
+        self.go(world=w, ledger=led)                                              # same day again: not retried
+        self.assertEqual(led.status(k), "failed_once")
+        # next day: a different day's coin set (none), the carried runner is retried once and fails again
+        day2 = "2026-12-02"
+        raw = w.raw()
+        cs = rpc(w.ch, M())
+        s2, _ = S.run_day(day2, led, cs, fake_fx({}, w.creators), M(), raw, log=lambda x: None, now=B + 86400 + 3600)
+        self.assertEqual((s2["retried"], s2["retry_dropped"], s2["dropped_fail"], s2["retry_recovered"]), (1, 1, 1, 0))
+        self.assertEqual(led.status(k), "dropped_fail")
+        s3, _ = S.run_day("2026-12-03", led, rpc(w.ch, M()), fake_fx({}, w.creators), M(), raw, log=lambda x: None, now=B + 2 * 86400 + 3600)
+        self.assertEqual(s3["retried"], 0)                                        # once only
+
+    def test_retry_that_succeeds_is_recovered_and_cut_off_retry_stays_carried(self):
+        w = World()
+        real = w.ch.post
+        bad = {"on": True}
+
+        def post(url, body):
+            if bad["on"] and body["method"] == "getSignaturesForAddress" and body["params"][0] == "P2":
+                raise RuntimeError("HTTP 429")
+            return real(url, body)
+        w.ch.post = post
+        _, led, _, s, _ = self.go(world=w)
+        k = "solana:" + mint(2)
+        day2, raw = "2026-12-02", w.raw()
+        s_cut, _ = S.run_day(day2, led, rpc(w.ch, M(day_cap=1)), fake_fx({}, w.creators), M(day_cap=1), raw, log=lambda x: None, now=B + 3600)
+        self.assertEqual(led.status(k), "failed_once")                            # cut off by the cap: not a retry made
+        bad["on"] = False
+        m3 = M()
+        s3, _ = S.run_day(day2, led, rpc(w.ch, m3), fake_fx({}, w.creators), m3, raw, log=lambda x: None, now=B + 3600)
+        self.assertEqual((s3["retried"], s3["retry_recovered"]), (1, 1))
+        self.assertEqual(led.status(k), "done")
 
     def test_at_most_20_runners_a_day_the_rest_counted(self):
         with mock.patch.object(S, "MAX_RUNNERS", 4):
@@ -468,8 +529,8 @@ class Misc(Temp):
 
     def test_registered_numbers(self):
         self.assertEqual((S.EARLY_FIRST, S.EARLY_RUN, S.POOL_PAGES, S.MAX_RUNNERS, S.MAX_WALLETS, S.HIST_TX_CAP, S.HIST_PAGES),
-                         (400, 100, 30, 20, 20, 300, 11))
-        self.assertEqual((S.DAY_SHARE, S.PHASE2_SHARE, S.PACE_SHARE), (0.4, 0.75, 0.5))
+                         (400, 100, 60, 20, 20, 300, 11))
+        self.assertEqual((S.DAY_SHARE, S.PHASE2_SHARE, S.PACE_SHARE, S.PACE_MAX), (0.4, 0.75, 0.4, 1.5))
 
     def budget_file(self, verified, **over):
         f = self.dir / "cu.json"
@@ -480,10 +541,10 @@ class Misc(Temp):
 
     def test_budget_is_a_formula_of_the_four_figures(self):
         b = S.load_budget(self.budget_file(True), dry=False)
-        self.assertEqual((b["day_cap"], b["phase2_cap"], b["rps"], b["provisional"]), (400_000, 300_000, 3.75, False))
-        self.assertEqual(b["coin_cap"], 30 * 40 + 500 * 40)
-        b = S.load_budget(self.budget_file(True, cu_sig=10, cu_tx=20, monthly_free_cu=15_000_000, cups=100), dry=False)
-        self.assertEqual((b["day_cap"], b["rps"], b["coin_cap"]), (200_000, 2.5, 30 * 10 + 500 * 20))
+        self.assertEqual((b["day_cap"], b["phase2_cap"], b["rps"], b["provisional"]), (400_000, 300_000, 1.5, False))      # 0.4 x 300 / 40 = 3, capped at 1.5
+        self.assertEqual(b["coin_cap"], 60 * 40 + 500 * 40)
+        b = S.load_budget(self.budget_file(True, cu_sig=10, cu_tx=20, monthly_free_cu=15_000_000, cups=30), dry=False)
+        self.assertEqual((b["day_cap"], b["rps"], b["coin_cap"]), (200_000, 0.6, 60 * 10 + 500 * 20))     # 0.4 x 30 / 20 < 1.5
 
     def test_a_real_run_needs_every_figure_verified_a_dry_run_does_not(self):
         with self.assertRaises(SystemExit):

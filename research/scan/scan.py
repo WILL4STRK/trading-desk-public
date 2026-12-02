@@ -36,12 +36,13 @@ DESK_FILE = Path(os.environ.get("SCAN_DESK_FILE", r"C:\Users\Willr\trading-desk\
 # 26.1.B: the budget is a formula of four dashboard figures (cu.json); these shares and caps are the rule
 DAY_SHARE = 0.4             # day cap = DAY_SHARE x monthly free CU / 30
 PHASE2_SHARE = 0.75         # early buyers of runners; phase 3 (wallet histories) gets the rest
-PACE_SHARE = 0.5            # requests a second = PACE_SHARE x cups / max(cu_sig, cu_tx)
+PACE_SHARE = 0.4            # 26.1b.A: requests a second = min(PACE_MAX, PACE_SHARE x cups / max(cu_sig, cu_tx))
+PACE_MAX = 1.5
 CU_KEYS = ("cu_sig", "cu_tx", "monthly_free_cu", "cups")
 PROVISIONAL = {"cu_sig": 40, "cu_tx": 40, "monthly_free_cu": 30_000_000, "cups": 300}   # docs and user's figures, unverified
 EARLY_FIRST = 400           # 26.1.C item 2: the first 400 successful transactions of the pool
 EARLY_RUN = 100             # plus up to 100 in the 6 h before the run
-POOL_PAGES = 30             # 1,000 signatures a page; a pool not reached in 30 pages is dropped
+POOL_PAGES = 60             # 26.1b.B: 1,000 signatures a page; a pool not reached in 60 pages is excluded and listed
 MAX_RUNNERS = 20            # runners a day (SHA-256 order of the mint); the rest are counted
 MAX_WALLETS = 20            # wallet histories a day
 HIST_PAGES = 11
@@ -131,7 +132,7 @@ def load_budget(path=None, dry=False):
     return {"cu_sig": cu_sig, "cu_tx": cu_tx, "monthly_free_cu": m, "cups": cups, "provisional": bool(unverified),
             "day_cap": day_cap, "phase2_cap": int(PHASE2_SHARE * day_cap),
             "coin_cap": POOL_PAGES * cu_sig + (EARLY_FIRST + EARLY_RUN) * cu_tx,
-            "rps": PACE_SHARE * cups / max(cu_sig, cu_tx)}
+            "rps": min(PACE_MAX, PACE_SHARE * cups / max(cu_sig, cu_tx))}
 
 
 class Meter:
@@ -334,6 +335,7 @@ def update_history(cs, db, w, d0, today):
 # ---- ledger ------------------------------------------------------------------------------------------------------------------
 
 FINAL = ("no_candles", "not_runner", "done", "dropped_coin_cap", "dropped_history", "dropped_fail")
+KNOWN_RUNNERS = ("done", "dropped_coin_cap", "dropped_history", "dropped_fail", "failed_once")   # runners already settled or waiting a retry
 
 
 class Ledger:
@@ -479,11 +481,11 @@ def run_day(day, ledger, cs, fx, meter, raw_desk, log=print, now=None):
     runners, gt_fail = [], 0
     for n, k in enumerate(order):
         st = ledger.status(k)
-        if st in FINAL and st != "done":
+        if st in FINAL and st not in KNOWN_RUNNERS:
             if st == "no_candles":
                 s["no_candles"] += 1
             continue
-        if st == "done":
+        if st in KNOWN_RUNNERS:                  # kept in the list so a rerun picks the same 20
             runners.append((k, uni[k], ledger.c.execute("SELECT t_run FROM coins WHERE key=?", (k,)).fetchone()[0]))
             continue
         if gt_fail >= 5:
@@ -514,9 +516,15 @@ def run_day(day, ledger, cs, fx, meter, raw_desk, log=print, now=None):
     # phase 2: early buyers of the runners
     meter.phase = "phase2"
     stop = None
-    todo = [(k, d, t) for k, d, t in runners if ledger.status(k) != "done"]
-    s["done"] = len(runners) - len(todo)
-    for i, (k, d, t_run) in enumerate(todo):
+    todo = [(k, d, t, day, False) for k, d, t in runners if ledger.status(k) == "runner"]
+    s["done"] = sum(ledger.status(k) == "done" for k, _, _ in runners)
+    # 26.1b.C: runners that failed once on an earlier day are retried once, after today's own, outside the 20
+    for k, t, cday in sorted(ledger.c.execute("SELECT key,t_run,day FROM coins WHERE status='failed_once' AND day<?", (day,)).fetchall(),
+                             key=lambda r: hashlib.sha256(r[0].split(":", 1)[1].encode()).hexdigest()):
+        if k in first:
+            todo.append((k, first[k], t, cday, True))
+    s.update(failed_once=0, retried=0, retry_recovered=0, retry_dropped=0, dropped_history_list=[])
+    for i, (k, d, t_run, cday, retry) in enumerate(todo):
         if stop:
             break
         mint = k.split(":", 1)[1]
@@ -527,20 +535,31 @@ def run_day(day, ledger, cs, fx, meter, raw_desk, log=print, now=None):
             s["creator_missing"] = s.get("creator_missing", 0) + (creator is None)
             early, dev, info = coin_early(cs, mint, d["pool"], t_c, t_run, creator)
         except CoinCap:
-            ledger.set_coin(k, day, "dropped_coin_cap", t_run, meter.coin_used)
+            ledger.set_coin(k, cday, "dropped_coin_cap", t_run, meter.coin_used)
             s["dropped_coin_cap"] += 1
+            s["retried"] += retry
         except HistoryTooLong:
-            ledger.set_coin(k, day, "dropped_history", t_run, meter.coin_used)
+            ledger.set_coin(k, cday, "dropped_history", t_run, meter.coin_used)
             s["dropped_history"] += 1
+            s["dropped_history_list"].append({"mint": mint, "pool": d["pool"]})
+            s["retried"] += retry
         except ProviderFail as e:
-            ledger.set_coin(k, day, "dropped_fail", t_run, meter.coin_used, str(e)[:120])
-            s["dropped_fail"] += 1
+            s["retried"] += retry
+            if retry:                                # second failure: dropped for good
+                ledger.set_coin(k, cday, "dropped_fail", t_run, meter.coin_used, str(e)[:120])
+                s["dropped_fail"] += 1
+                s["retry_dropped"] += 1
+            else:
+                ledger.set_coin(k, cday, "failed_once", t_run, meter.coin_used, str(e)[:120])
+                s["failed_once"] += 1
         except Stop as e:
             stop = e
             s["skipped_cap" if not isinstance(e, ProviderStop) else "skipped_provider"] += len(todo) - i
         else:
-            ledger.commit_coin(k, day, t_run, meter.coin_used, early, dev, json.dumps(info))
+            ledger.commit_coin(k, cday, t_run, meter.coin_used, early, dev, json.dumps(info))
             s["done"] += 1
+            s["retried"] += retry
+            s["retry_recovered"] += retry
             s["tx_missing"] += info["tx_missing"]
             s["early_buyers_added"] += len(early)
         finally:
