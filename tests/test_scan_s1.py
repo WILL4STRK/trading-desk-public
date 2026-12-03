@@ -141,18 +141,97 @@ class Units(Temp):
         with self.assertRaises(S.CoinCap):
             cs2.sigs("X")
 
-    def test_every_attempt_is_counted_and_three_failed_calls_stop_the_day(self):
+    def test_a_failed_call_is_retried_three_times_unbooked_and_three_failed_calls_stop_the_day(self):
         ch = Chain()
         ch.fail = "HTTP 429"
+        waits = []
         cs, m = self.client(ch)
+        cs.sleep = waits.append
         with self.assertRaises(S.ProviderFail):
             cs.sigs("X")
-        self.assertEqual(len(ch.calls), 5)                    # first try + waits of 1, 2, 4, 8 s
-        self.assertEqual(m.used, 10)
+        self.assertEqual(len(ch.calls), 4)                    # first try + 3 retries
+        self.assertEqual(waits, [2, 4, 8])
+        self.assertEqual(m.used, 0)                           # 26.1c.A: failed attempts are not charged, so not booked
         with self.assertRaises(S.ProviderFail):
             cs.sigs("X")
         with self.assertRaises(S.ProviderStop):
             cs.sigs("X")
+
+    def test_retry_after_is_honoured_up_to_60_s_else_the_call_fails(self):
+        ch, waits = Chain(), []
+        left = {"n": 2}
+        real = ch.post
+
+        def post(url, body):
+            if left["n"]:
+                left["n"] -= 1
+                raise S.CallFail("HTTP 429", "http", 429, {"Retry-After": "7", "X-Other": "no"})
+            return real(url, body)
+        ch.post = post
+        cs, m = self.client(ch)
+        cs.sleep = waits.append
+        cs.sigs("X")
+        self.assertEqual((waits, m.used), ([7, 7], 2))
+        waits.clear()
+        cs.post = lambda url, body: (_ for _ in ()).throw(S.CallFail("HTTP 429", "http", 429, {"retry-after": "61"}))
+        with self.assertRaises(S.ProviderFail):
+            cs.sigs("X")
+        self.assertEqual(waits, [])                           # 61 s is not waited for: failed after that attempt
+        cs.post = lambda url, body: (_ for _ in ()).throw(S.CallFail("HTTP 429", "http", 429, {"Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT"}))
+        cs.fails = 0
+        with self.assertRaises(S.ProviderFail):
+            cs.sigs("X")
+        self.assertEqual(waits, [2, 4, 8])                    # an HTTP-date is ignored: the backoff applies
+
+    def test_http_errors_other_than_429_and_5xx_are_not_retried(self):
+        ch = Chain()
+        ch.fail = "HTTP 403"
+        cs, _ = self.client(ch)
+        with self.assertRaises(S.ProviderFail):
+            cs.sigs("X")
+        self.assertEqual(len(ch.calls), 1)
+
+    def test_retries_go_through_the_same_pacer(self):
+        ch = Chain()
+        ch.fail = "HTTP 429"
+        n = {"w": 0}
+
+        class P:
+            def wait(self):
+                n["w"] += 1
+        cs, _ = self.client(ch, pace=P())
+        with self.assertRaises(S.ProviderFail):
+            cs.sigs("X")
+        self.assertEqual((n["w"], len(ch.calls)), (4, 4))     # every attempt, retries included, waits its turn
+
+    def test_every_failed_attempt_is_logged_without_the_url_or_key(self):
+        ch, f = Chain(), self.dir / "errors.jsonl"
+        left = {"n": 3}
+        real = ch.post
+
+        def post(url, body):
+            if left["n"]:
+                left["n"] -= 1
+                if left["n"] == 1:
+                    raise S.CallFail("URLError", "transport")
+                raise S.CallFail("HTTP 429", "http", 429, {"Retry-After": "3", "X-RateLimit-Remaining": "0", "Set-Cookie": "k=SECRETVALUE"})
+            return real(url, body)
+        ch.post = post
+        cs, _ = self.client(ch, errors=f, clock=lambda: 1_700_000_000.123)
+        cs.sleep = lambda s: None
+        cs.m.phase = "phase2"
+        cs.sigs("X")
+        rows = [json.loads(x) for x in f.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([(r["attempt"], r["kind"], r["status"], r["method"], r["phase"]) for r in rows],
+                         [(1, "http", 429, "getSignaturesForAddress", "phase2"), (2, "transport", None, "getSignaturesForAddress", "phase2"),
+                          (3, "http", 429, "getSignaturesForAddress", "phase2")])
+        self.assertEqual(rows[0]["ts"], "2023-11-14T22:13:20.123Z")
+        self.assertEqual(rows[0]["headers"], {"Retry-After": "3", "X-RateLimit-Remaining": "0"})
+        self.assertEqual(rows[0]["wait"], 3)
+        txt = f.read_text(encoding="utf-8")
+        for bad in ("TOKENTOKEN12345", "node.example", "SECRETVALUE"):
+            self.assertNotIn(bad, txt)
+        self.assertEqual(dict(cs.err_lines), {"http 429": 2, "transport URLError": 1})
 
     def test_a_success_resets_the_failure_streak(self):
         ch = Chain()
@@ -355,9 +434,9 @@ class Run(Temp):
         self.assertNotIn("fail", ch.tx_sigs)
         self.assertEqual(dev, {C.fee_payer(ch.txs["a000"])})                # fee payer of the pool's earliest transaction
 
-    def test_a_pool_not_reached_in_60_pages_is_dropped(self):
+    def test_a_pool_not_reached_in_150_pages_is_dropped(self):
         ch = Chain()
-        for i in range(61_000):
+        for i in range(151_000):
             ch.sigs.setdefault("POOL", []).append({"signature": "s%05d" % i, "blockTime": 10 + i, "err": None})
         ch.sigs["POOL"].sort(key=lambda s: -s["blockTime"])
         with self.assertRaises(S.HistoryTooLong):
@@ -366,7 +445,7 @@ class Run(Temp):
 
     def test_heavy_pool_is_dropped_listed_and_not_retried(self):
         w = World()
-        for i in range(61_000):
+        for i in range(151_000):
             w.ch.sigs["P3"].append({"signature": "h%05d" % i, "blockTime": A - 86400 + 4 * 3600 - 7000 + i % 5000, "err": None})
         w.ch.sigs["P3"].sort(key=lambda x: (-x["blockTime"], x["signature"]))
         w, led, m, s, rows = self.go(world=w)
@@ -511,6 +590,106 @@ class Run(Temp):
         self.assertFalse([g for g in w.ch.tx_sigs if g.startswith("x")])     # its 301 extra transactions were never fetched
 
 
+class AlchemyLockTests(Temp):
+    def lock(self, start_of, pid=111, log=None):
+        return S.AlchemyLock(self.dir / "alchemy.lock", log or (lambda m: None), pid=pid, start_of=start_of)
+
+    def test_free_lock_is_taken_holds_pid_and_start_and_is_removed(self):
+        k = self.lock(lambda pid: 5000 + pid)
+        rec = json.loads((self.dir / "alchemy.lock").read_text(encoding="utf-8"))
+        self.assertEqual((rec["pid"], rec["start"]), (111, 5111))
+        k.release()
+        self.assertFalse((self.dir / "alchemy.lock").exists())
+
+    def test_live_holder_means_busy_and_no_call(self):
+        self.lock(lambda pid: 5000 + pid, pid=222)
+        ch = Chain()
+        with self.assertRaises(S.AlchemyBusy) as cm:
+            self.lock(lambda pid: 5000 + pid, pid=333)
+        self.assertEqual(cm.exception.holder["pid"], 222)
+        self.assertEqual(ch.calls, [])
+        self.assertEqual(json.loads((self.dir / "alchemy.lock").read_text(encoding="utf-8"))["pid"], 222)    # the holder's file is untouched
+
+    def test_dead_pid_is_stale_replaced_and_logged(self):
+        self.lock(lambda pid: 5000 + pid, pid=222)
+        msgs = []
+        k = self.lock(lambda pid: None if pid == 222 else 7, pid=333, log=msgs.append)
+        self.assertEqual(json.loads((self.dir / "alchemy.lock").read_text(encoding="utf-8"))["pid"], 333)
+        self.assertTrue(any("stale" in m for m in msgs))
+        k.release()
+
+    def test_reused_pid_with_a_different_start_time_is_stale(self):
+        self.lock(lambda pid: 5000, pid=222)
+        msgs = []
+        self.lock(lambda pid: 9999 if pid == 222 else 7, pid=333, log=msgs.append)      # pid 222 is alive but started later
+        self.assertTrue(any("stale" in m for m in msgs))
+
+    def test_unreadable_lock_is_stale(self):
+        (self.dir / "alchemy.lock").write_text("not json", encoding="utf-8")
+        k = self.lock(lambda pid: 1)
+        k.release()
+        self.assertFalse((self.dir / "alchemy.lock").exists())
+
+    def test_release_never_removes_someone_elses_lock(self):
+        k = self.lock(lambda pid: 1, pid=111)
+        (self.dir / "alchemy.lock").write_text('{"pid": 5}', encoding="utf-8")
+        k.release()
+        self.assertTrue((self.dir / "alchemy.lock").exists())
+
+    def test_real_process_start_time_of_this_process_is_found_and_a_dead_pid_is_not(self):
+        t = S.proc_start(__import__("os").getpid())
+        self.assertIsInstance(t, int)
+        self.assertEqual(S.proc_start(__import__("os").getpid()), t)
+        self.assertIsNone(S.proc_start(4_000_000_000 if __import__("os").name != "nt" else 0x7FFFFFF0))
+
+    def run_main(self, *extra, fail_in_run=False, busy_first=False):
+        home = self.dir / "home"
+        env = {"SCAN_HOME": str(home), "ALCHEMY_LOCK": str(self.dir / "alchemy.lock")}
+        (self.dir / "u.url").write_text("https://node.example/TOKENTOKEN12345", encoding="utf-8")
+        calls = []
+
+        def run_day(*a, **k):
+            calls.append(1)
+            if fail_in_run:
+                raise RuntimeError("boom")
+            return {"coins": 0, "runners": 0, "candidates": 0, "stopped": None}, []
+        with mock.patch.object(S, "ROOT", home), mock.patch.object(S, "ALCHEMY_LOCK", self.dir / "alchemy.lock"), \
+                mock.patch.object(S, "URL_FILE", self.dir / "u.url"), mock.patch.object(S, "CU_FILE", self.dir / "cu.json"), \
+                mock.patch.object(S, "run_day", run_day), mock.patch.object(S, "SFetch", lambda p: None), \
+                mock.patch("desk.memeseasons.read_shared", lambda p: []):
+            (self.dir / "cu.json").write_text(json.dumps({"cu_sig": 40, "cu_tx": 40, "monthly_free_cu": 30_000_000, "cups": 300,
+                                                          "verified": {k: True for k in S.CU_KEYS}}), encoding="utf-8")
+            try:
+                S.main(["run", "--day", "2026-11-30", "--dry"] + list(extra))
+                code = 0
+            except SystemExit as e:
+                code = e.code
+            except RuntimeError:
+                code = "error"
+        return code, calls, home
+
+    def test_main_takes_and_removes_the_lock_on_a_normal_run(self):
+        code, calls, home = self.run_main()
+        self.assertEqual((code, len(calls)), (0, 1))
+        self.assertFalse((self.dir / "alchemy.lock").exists())
+
+    def test_main_removes_the_lock_on_an_error_exit(self):
+        code, calls, home = self.run_main(fail_in_run=True)
+        self.assertEqual((code, len(calls)), ("error", 1))
+        self.assertFalse((self.dir / "alchemy.lock").exists())
+
+    def test_main_exits_alchemy_busy_with_zero_calls_when_the_lock_is_held(self):
+        S.AlchemyLock(self.dir / "alchemy.lock", pid=222, start_of=S.proc_start) if False else None
+        import os
+        S.AlchemyLock(self.dir / "alchemy.lock", pid=os.getpid(), start_of=S.proc_start)        # held by a live process (this one)
+        code, calls, home = self.run_main()
+        self.assertEqual((code, calls), (3, []))
+        summ = json.loads((home / "dryrun" / "summary-2026-11-30.json").read_text(encoding="utf-8"))
+        self.assertTrue(summ["alchemy_busy"])
+        self.assertIn("alchemy_busy", (home / "dryrun" / "scan.log").read_text(encoding="utf-8"))
+        self.assertTrue((self.dir / "alchemy.lock").exists())                       # the holder's lock stays
+
+
 class Misc(Temp):
     def test_second_lock_exits(self):
         a = S.Lock(self.dir / "scan.lock")
@@ -529,7 +708,7 @@ class Misc(Temp):
 
     def test_registered_numbers(self):
         self.assertEqual((S.EARLY_FIRST, S.EARLY_RUN, S.POOL_PAGES, S.MAX_RUNNERS, S.MAX_WALLETS, S.HIST_TX_CAP, S.HIST_PAGES),
-                         (400, 100, 60, 20, 20, 300, 11))
+                         (400, 100, 150, 20, 20, 300, 11))
         self.assertEqual((S.DAY_SHARE, S.PHASE2_SHARE, S.PACE_SHARE, S.PACE_MAX), (0.4, 0.75, 0.4, 1.5))
 
     def budget_file(self, verified, **over):
@@ -542,9 +721,9 @@ class Misc(Temp):
     def test_budget_is_a_formula_of_the_four_figures(self):
         b = S.load_budget(self.budget_file(True), dry=False)
         self.assertEqual((b["day_cap"], b["phase2_cap"], b["rps"], b["provisional"]), (400_000, 300_000, 1.5, False))      # 0.4 x 300 / 40 = 3, capped at 1.5
-        self.assertEqual(b["coin_cap"], 60 * 40 + 500 * 40)
+        self.assertEqual(b["coin_cap"], 150 * 40 + 500 * 40)
         b = S.load_budget(self.budget_file(True, cu_sig=10, cu_tx=20, monthly_free_cu=15_000_000, cups=30), dry=False)
-        self.assertEqual((b["day_cap"], b["rps"], b["coin_cap"]), (200_000, 0.6, 60 * 10 + 500 * 20))     # 0.4 x 30 / 20 < 1.5
+        self.assertEqual((b["day_cap"], b["rps"], b["coin_cap"]), (200_000, 0.6, 150 * 10 + 500 * 20))     # 0.4 x 30 / 20 < 1.5
 
     def test_a_real_run_needs_every_figure_verified_a_dry_run_does_not(self):
         with self.assertRaises(SystemExit):

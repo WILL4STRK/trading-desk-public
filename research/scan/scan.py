@@ -30,6 +30,7 @@ from research.copy import discover as D
 
 ROOT = Path(os.environ.get("SCAN_HOME", r"C:\Trading\research\scan"))
 URL_FILE = C.SECRETS / "alchemy.url"
+ALCHEMY_LOCK = Path(os.environ.get("ALCHEMY_LOCK", "C:/Trading/research/alchemy.lock"))   # 26.1c.E (never under secrets)
 CU_FILE = ROOT / "cu.json"
 DESK_FILE = Path(os.environ.get("SCAN_DESK_FILE", r"C:\Users\Willr\trading-desk\data\accounts\meme\discoveries.jsonl"))
 
@@ -42,13 +43,14 @@ CU_KEYS = ("cu_sig", "cu_tx", "monthly_free_cu", "cups")
 PROVISIONAL = {"cu_sig": 40, "cu_tx": 40, "monthly_free_cu": 30_000_000, "cups": 300}   # docs and user's figures, unverified
 EARLY_FIRST = 400           # 26.1.C item 2: the first 400 successful transactions of the pool
 EARLY_RUN = 100             # plus up to 100 in the 6 h before the run
-POOL_PAGES = 60             # 26.1b.B: 1,000 signatures a page; a pool not reached in 60 pages is excluded and listed
+POOL_PAGES = 150            # 26.1c.C: 1,000 signatures a page; a pool not reached in 150 pages is excluded and listed
 MAX_RUNNERS = 20            # runners a day (SHA-256 order of the mint); the rest are counted
 MAX_WALLETS = 20            # wallet histories a day
 HIST_PAGES = 11
 HIST_TX_CAP = 300           # more successful transactions than this in a history window: too_active
 GT_PER_MIN = 6
-RETRY_WAIT = (1, 2, 4, 8)
+RETRY_WAIT = (2, 4, 8)      # 26.1c.A: up to 3 retries; the server's Retry-After wins when it is whole seconds
+RETRY_AFTER_MAX = 60        # a longer Retry-After is not waited for: the call fails
 FAIL_STOP = 3
 DAY = 86400
 
@@ -85,6 +87,14 @@ class HistoryTooLong(RuntimeError):
     pass
 
 
+class CallFail(RuntimeError):
+    """A failed HTTP call: kind 'http' (status, headers) or 'transport'. The text never holds the URL."""
+
+    def __init__(self, text, kind="transport", status=None, headers=None):
+        super().__init__(text)
+        self.kind, self.status, self.headers = kind, status, headers or {}
+
+
 # ---- secrets and the Alchemy client -------------------------------------------------------------------------------------
 
 def load_url(path=None):
@@ -106,9 +116,22 @@ def _post(url, body, timeout=40):
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        raise RuntimeError("HTTP %d" % e.code) from None
+        raise CallFail("HTTP %d" % e.code, "http", e.code, dict(e.headers.items()) if e.headers else {}) from None
     except Exception as e:
-        raise RuntimeError(type(e).__name__) from None
+        raise CallFail(type(e).__name__, "transport") from None
+
+
+def rate_headers(h):
+    """26.1c.B: Retry-After and the rate-limit headers, as sent."""
+    return {k: v for k, v in (h or {}).items() if k.lower() == "retry-after" or k.lower().startswith(("x-ratelimit", "ratelimit", "x-rate"))}
+
+
+def retry_after(h):
+    """Whole seconds from a Retry-After header, else None (an HTTP-date is ignored)."""
+    for k, v in (h or {}).items():
+        if k.lower() == "retry-after" and re.fullmatch(r"\s*\d{1,6}\s*", str(v)):
+            return int(v)
+    return None
 
 
 def load_budget(path=None, dry=False):
@@ -136,7 +159,8 @@ def load_budget(path=None, dry=False):
 
 
 class Meter:
-    """Compute units by cu.json's figures (26.1.B): calls and units per method and per phase. Every request sent is booked."""
+    """Compute units by cu.json's figures (26.1.B): calls and units per method and per phase. Only a successful call is booked
+    (26.1c.A: a failed attempt is not charged); check() still refuses a call the caps would not allow."""
 
     def __init__(self, day_cap, phase2_cap, coin_cap):
         self.day_cap, self.phase2_cap, self.coin_cap = day_cap, phase2_cap, coin_cap
@@ -169,29 +193,53 @@ class Meter:
 
 
 class Rpc:
-    """JSON-RPC reads at most `rps` a second. Every request sent is booked; the URL is never raised or logged."""
+    """JSON-RPC reads at most `rps` a second, retries included (26.1c.A). A successful call is booked; every failed attempt goes to
+    errors.jsonl (26.1c.B). The URL is never raised or logged."""
 
-    def __init__(self, url, meter, cost, post=_post, rps=1.0, sleep=time.sleep, pace=None):
+    def __init__(self, url, meter, cost, post=_post, rps=1.0, sleep=time.sleep, pace=None, errors=None, clock=time.time):
         self.url, self.m, self.cost, self.post, self.sleep = url, meter, cost, post, sleep
         self.pace = pace or C.Pacer(rps, 1.0, sleep=sleep)
         self.fails = 0
         self.rpc_errors = defaultdict(int)   # errors by text, for the report
+        self.errors, self.clock = Path(errors) if errors else None, clock
+        self.err_lines = defaultdict(int)    # errors.jsonl lines by kind and status
+        self.attempts = 0                    # every request sent, retries included
+
+    def _log_error(self, method, attempt, kind, status, wait, headers, text):
+        key = "%s %s" % (kind, status if status is not None else text)
+        self.err_lines[key] += 1
+        if self.errors is None:
+            return
+        ms = round(self.clock() * 1000)
+        row = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(ms // 1000)) + ".%03dZ" % (ms % 1000), "method": method,
+               "attempt": attempt, "kind": kind, "status": status, "wait": wait, "phase": self.m.phase,
+               "headers": rate_headers(headers), "error": text}
+        with open(self.errors, "a", encoding="utf-8") as f:
+            f.write(C.mask(json.dumps(row, sort_keys=True)) + "\n")
 
     def rpc(self, method, params):
         cost = self.cost[method]
         err = None
-        for i in range(len(RETRY_WAIT) + 1):
+        for attempt in range(1, len(RETRY_WAIT) + 2):
             self.m.check(cost)
-            self.pace.wait()
-            self.m.book(method, cost)
+            self.pace.wait()                  # retries wait in the same queue as first tries
+            self.attempts += 1
+            kind, status, headers, retryable = "rpc", None, {}, True
             try:
                 r = self.post(self.url, {"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
             except RuntimeError as e:
                 err = C.mask(e)
                 self.rpc_errors["%s: %s" % (method, err)[:100]] += 1
+                status = getattr(e, "status", None)
+                if status is None and (g := re.match(r"HTTP (\d+)", str(e))):
+                    status = int(g.group(1))
+                kind = "http" if status is not None else "transport"
+                headers = getattr(e, "headers", {})
+                retryable = status is None or status == 429 or status >= 500
             else:
                 e = r.get("error") if isinstance(r, dict) else {"code": 0, "message": "bad reply"}
                 if not e:
+                    self.m.book(method, cost)
                     self.fails = 0
                     return r.get("result")
                 code = e.get("code")
@@ -199,8 +247,17 @@ class Rpc:
                 if code not in (429, -32429, -32005, -32603, -32000, 0):
                     self.fails = 0
                     raise RpcError(err)               # a definite answer (missing, unsupported): the caller decides
-            if i < len(RETRY_WAIT):
-                self.sleep(RETRY_WAIT[i])
+                status = code
+            wait = None
+            if retryable and attempt <= len(RETRY_WAIT):
+                ra = retry_after(headers)
+                wait = RETRY_WAIT[attempt - 1] if ra is None else ra
+                if wait > RETRY_AFTER_MAX:
+                    wait = None
+            self._log_error(method, attempt, kind, status, wait, headers, err)
+            if wait is None:
+                break
+            self.sleep(wait)
         self.fails += 1
         if self.fails >= FAIL_STOP:
             raise ProviderStop("%d failed calls in a row (%s)" % (self.fails, err))
@@ -665,6 +722,83 @@ class Lock:
             self.f.close()
 
 
+def proc_start(pid):
+    """The start time of a live process as an integer (Windows FILETIME), or None if there is no such live process.
+    Stdlib only (ctypes OpenProcess / GetProcessTimes); elsewhere /proc."""
+    if os.name != "nt":
+        try:
+            return int(Path("/proc/%d/stat" % pid).read_text().rsplit(")", 1)[1].split()[19])
+        except (OSError, ValueError, IndexError):
+            return None
+    import ctypes
+    from ctypes import wintypes
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.OpenProcess.restype = wintypes.HANDLE
+    h = k.OpenProcess(0x1000, False, int(pid))            # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return None
+    try:
+        code = wintypes.DWORD()
+        t = [wintypes.FILETIME() for _ in range(4)]
+        if not k.GetExitCodeProcess(h, ctypes.byref(code)) or code.value != 259:   # 259 = STILL_ACTIVE
+            return None
+        if not k.GetProcessTimes(h, *(ctypes.byref(x) for x in t)):
+            return None
+        return (t[0].dwHighDateTime << 32) | t[0].dwLowDateTime
+    finally:
+        k.CloseHandle(h)
+
+
+class AlchemyBusy(SystemExit):
+    def __init__(self, msg, holder=None):
+        super().__init__(msg)
+        self.holder = holder
+
+
+class AlchemyLock:
+    """26.1c.E: no call unless this file is ours. It holds pid and process start time; a holder that is alive with the same start
+    time means 'busy', anything else is stale and is replaced (and logged). Only a process that also uses the file is seen."""
+
+    def __init__(self, path, log=print, pid=None, start_of=proc_start):
+        self.path, self.log, self.start_of = Path(path), log, start_of
+        self.pid = os.getpid() if pid is None else pid
+        self.holder = None
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        for _ in range(3):
+            start = start_of(self.pid)
+            body = json.dumps({"pid": self.pid, "start": start, "start_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                               "user": "S1 scan"})
+            try:
+                fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            except FileExistsError:
+                try:
+                    rec = json.loads(self.path.read_text(encoding="utf-8"))
+                    live = start_of(int(rec["pid"])) == rec["start"] and rec["start"] is not None
+                except (OSError, ValueError, KeyError, TypeError):
+                    rec, live = {"unreadable": True}, False
+                if live:
+                    self.holder = rec
+                    raise AlchemyBusy("alchemy_busy: %s is held by pid %s (started %s)" % (self.path, rec.get("pid"), rec.get("start_utc")), rec)
+                self.log("alchemy.lock stale (holder %s), replaced" % json.dumps(rec))
+                try:
+                    self.path.unlink()
+                except FileNotFoundError:
+                    pass
+                continue
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(body)
+            self.body = body
+            return
+        raise AlchemyBusy("alchemy_busy: could not take %s" % self.path)
+
+    def release(self):
+        try:
+            if self.path.read_text(encoding="utf-8") == self.body:      # never remove someone else's file
+                self.path.unlink()
+        except OSError:
+            pass
+
+
 def yesterday(now=None):
     now = time.time() if now is None else now
     return time.strftime("%Y-%m-%d", time.gmtime(now - DAY))
@@ -696,10 +830,24 @@ def main(argv=None):
                 f.write(line + "\n")
         bud = load_budget(dry=a.dry)
         meter = Meter(bud["day_cap"], bud["phase2_cap"], bud["coin_cap"])
-        cs = Rpc(load_url(), meter, {"getSignaturesForAddress": bud["cu_sig"], "getTransaction": bud["cu_tx"]}, rps=bud["rps"])
-        fx = SFetch(home / "cache")
-        s, rows = run_day(day, led, cs, fx, meter, memeseasons.read_shared(DESK_FILE), log)
+        try:
+            akey = AlchemyLock(ALCHEMY_LOCK, log)
+        except AlchemyBusy as e:
+            log(str(e))
+            out = home / ("summary-%s.json" % day)
+            if not out.exists():                  # never overwrite a real summary with a busy note
+                C.atomic_write(out, json.dumps({"day": day, "alchemy_busy": True, "holder": e.holder}, indent=1, default=str) + "\n")
+            raise SystemExit(3)
+        try:
+            cs = Rpc(load_url(), meter, {"getSignaturesForAddress": bud["cu_sig"], "getTransaction": bud["cu_tx"]}, rps=bud["rps"],
+                     errors=home / "errors.jsonl")
+            fx = SFetch(home / "cache")
+            s, rows = run_day(day, led, cs, fx, meter, memeseasons.read_shared(DESK_FILE), log)
+        finally:
+            akey.release()
         s["budget"] = bud
+        s["attempts"] = cs.attempts
+        s["errors_log"] = dict(cs.err_lines)
         write_outputs(home, day, s, rows)
         log("day %s: %d CU, %d coins, %d runners, %d candidates, stopped=%s" % (
             day, meter.used, s["coins"], s["runners"], s["candidates"], s["stopped"]))
