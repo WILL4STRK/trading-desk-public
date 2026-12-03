@@ -1985,8 +1985,8 @@ and phase, runners processed, done, dropped by kind (listed), failed once, and t
 ### 26.1c Amendment, 2026-12-02 (after the second Alchemy dry run, before any scan candidate data exists): 429 handling, error log, page cap 150, readiness bar, exclusive key use
 
 **Why.** The second dry run (scan day 2026-11-30, a tool test, 0 candidates, never part of the series) kept the pace of 26.1b.A at
-1.5 requests/s and still saw 604 HTTP 429 in 6,430 attempts (9.4 %), against about 11 % in the first dry run. 4 of its 20 processed
-runners were `failed_once`, 5 were `dropped_history` (pool not reached in 60 pages), and the day used 232,800 of 400,000 CU. The
+1.5 requests/s and still saw 604 HTTP 429 in 5,820 attempts (10.4 %; the 5,820 are every request sent, 5,210 of them successful), against about 11 % in the first dry run. 4 of its 20 processed
+runners were `failed_once`, 5 were `dropped_history` (pool not reached in 60 pages), and the day booked 232,800 of 400,000 CU (every attempt was booked; the successful 5,210 x 40 = 208,400 CU is what Alchemy charges). The
 code could not say what the 429s looked like (no timestamps, no headers), and it cannot say whether another process was using the
 same endpoint at the same time (the pumpgroups research runner uses `alchemy.url`; its usage file has no timestamps). So this
 amendment adds a logged, header-aware retry, a bigger page cap, a readiness bar that does not depend on the raw 429 share, and an
@@ -2017,8 +2017,8 @@ per-coin cap becomes `150 x cu_sig + 500 x cu_tx` = **26,000 CU** at the provisi
 150 pages instead of 60 costs 90 more pages x 40 = **3,600 CU**; for the 20 runners of a day, **72,000 CU**, which is 18 % of the 400,000
 CU day cap. If all of that were spent, the day cap and the phase 2 cap (75 %, 300,000 CU) still bind, so the cost of a long pool can
 push later runners of the day into `skipped_cap`; they are counted, not hidden. For orientation only (a tool test, not a forecast): the
-second dry run booked 232,160 CU in phase 2, and its 5 pools that were not reached in 60 pages would have cost at most 5 x 3,600 =
-18,000 CU more, to about 250,000, under the phase 2 cap. Heavy pools beyond 150 pages are removed by this rule, by cost, a bias already
+second dry run booked 232,160 CU in phase 2 (failed attempts included), and its 5 pools that were not reached in 60 pages would have cost at most 5 x 3,600 =
+18,000 CU more, to about 250,000 on that booking, under the phase 2 cap. Heavy pools beyond 150 pages are removed by this rule, by cost, a bias already
 stated in 26.F and 26.1.E.
 
 **26.1c.D Readiness bar for registering the daily task (replaces the informal "429 share under 2 %").** The scheduled task is registered
