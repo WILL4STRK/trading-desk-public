@@ -25,7 +25,8 @@ def M(day_cap=10 ** 9, phase2_cap=10 ** 9, coin_cap=10 ** 9):
 
 
 def rpc(chain, meter=None, url="https://node.example/TOKEN123456", **kw):
-    return S.Rpc(url, meter or M(), COST, post=chain.post, sleep=lambda s: None, pace=kw.pop("pace", FAST), **kw)
+    return S.Rpc(url, meter or M(), COST, post=chain.post, sleep=lambda s: None, pace=kw.pop("pace", FAST),
+                 sig_pace=kw.pop("sig_pace", FAST), **kw)
 
 
 def mint(i):
@@ -150,7 +151,7 @@ class Units(Temp):
         with self.assertRaises(S.ProviderFail):
             cs.sigs("X")
         self.assertEqual(len(ch.calls), 4)                    # first try + 3 retries
-        self.assertEqual(waits, [2, 4, 8])
+        self.assertEqual(waits, [5, 15, 45])                  # 26.1d.B: signature pages
         self.assertEqual(m.used, 0)                           # 26.1c.A: failed attempts are not charged, so not booked
         with self.assertRaises(S.ProviderFail):
             cs.sigs("X")
@@ -181,7 +182,119 @@ class Units(Temp):
         cs.fails = 0
         with self.assertRaises(S.ProviderFail):
             cs.sigs("X")
-        self.assertEqual(waits, [2, 4, 8])                    # an HTTP-date is ignored: the backoff applies
+        self.assertEqual(waits, [5, 15, 45])                  # an HTTP-date is ignored: the backoff applies
+
+    def test_signature_retry_waits_are_5_15_45_for_every_failure_kind(self):
+        for fail in (S.CallFail("HTTP 429", "http", 429), S.CallFail("HTTP 503", "http", 503), S.CallFail("URLError", "transport")):
+            waits = []
+            cs, _ = self.client(Chain())
+            cs.post = lambda url, body, f=fail: (_ for _ in ()).throw(f)
+            cs.sleep = waits.append
+            with self.assertRaises(S.ProviderFail):
+                cs.sigs("X")
+            self.assertEqual(waits, [5, 15, 45], str(fail))
+
+    def test_get_transaction_keeps_2_4_8(self):
+        for fail in (S.CallFail("HTTP 429", "http", 429), S.CallFail("HTTP 500", "http", 500), S.CallFail("URLError", "transport")):
+            waits = []
+            cs, _ = self.client(Chain())
+            cs.post = lambda url, body, f=fail: (_ for _ in ()).throw(f)
+            cs.sleep = waits.append
+            with self.assertRaises(S.ProviderFail):
+                cs.rpc("getTransaction", ["s", {}])
+            self.assertEqual(waits, [2, 4, 8], str(fail))
+
+    def test_retry_after_rule_is_the_same_for_both_methods(self):
+        for method, call in ((S.SIG, lambda cs: cs.sigs("X")), ("getTransaction", lambda cs: cs.rpc("getTransaction", ["s", {}]))):
+            waits = []
+            cs, _ = self.client(Chain())
+            cs.post = lambda url, body: (_ for _ in ()).throw(S.CallFail("HTTP 429", "http", 429, {"Retry-After": "20"}))
+            cs.sleep = waits.append
+            with self.assertRaises(S.ProviderFail):
+                call(cs)
+            self.assertEqual(waits, [20, 20, 20], method)
+            waits.clear()
+            cs.post = lambda url, body: (_ for _ in ()).throw(S.CallFail("HTTP 429", "http", 429, {"Retry-After": "61"}))
+            cs.fails = 0
+            with self.assertRaises(S.ProviderFail):
+                call(cs)
+            self.assertEqual(waits, [], method)
+
+    def test_both_pacers_wait_for_signature_pages_only_the_shared_one_for_transactions(self):
+        ch = Chain()
+        ch.txs["t"] = swap_tx("t", 1, "W", "M", (0, 1), (1, 0))
+        seen = []
+
+        class P:
+            def __init__(self, name):
+                self.name = name
+
+            def wait(self):
+                seen.append(self.name)
+        cs, _ = self.client(ch, pace=P("shared"), sig_pace=P("sig"))
+        cs.sigs("X")
+        cs.tx("t")
+        self.assertEqual(seen, ["sig", "shared", "shared"])
+        seen.clear()
+        ch.fail = "HTTP 429"
+        with self.assertRaises(S.ProviderFail):
+            cs.sigs("X")
+        self.assertEqual(seen, ["sig", "shared"] * 4)                         # retries included
+
+    def test_signature_pacer_spaces_attempts_3_s_apart_on_a_fake_clock(self):
+        t = [0.0]
+        slept = []
+
+        def sleep(x):
+            slept.append(round(x, 2))
+            t[0] += x
+        sig = C.Pacer(1, S.SIG_GAP, clock=lambda: t[0], sleep=sleep)
+        shared = C.Pacer(1.5, 1.0, clock=lambda: t[0], sleep=sleep)
+        cs, _ = self.client(Chain(), pace=shared, sig_pace=sig)
+        cs.sleep = sleep
+        stamps = []
+        for _ in range(3):
+            cs.sigs("X")
+            stamps.append(t[0])
+        self.assertTrue(all(b - a >= 3.0 for a, b in zip(stamps, stamps[1:])), stamps)
+
+    def test_429_shares_per_method_and_phase_and_the_10_minute_burst_table(self):
+        ch = Chain()
+        ch.txs["t"] = swap_tx("t", 1, "W", "M", (0, 1), (1, 0))
+        now = [1_764_756_000.0]                                 # 2025-12-03 10:00:00Z
+        cs, m = self.client(ch, clock=lambda: now[0])
+        seq = {"n": 0}
+        real = ch.post
+
+        def post(url, body):
+            seq["n"] += 1
+            if body["method"] == S.SIG and seq["n"] in (1, 4):
+                raise S.CallFail("HTTP 429", "http", 429)
+            return real(url, body)
+        cs.post = post
+        m.phase = "phase2"
+        cs.sigs("X")                     # 429 then ok        window 10:00
+        cs.tx("t")                       # ok
+        now[0] += 601                    # 10:10:01
+        cs.sigs("X")                     # 429 then ok        window 10:10
+        m.phase = "phase3"
+        cs.tx("t")
+        r = cs.rate_report()
+        self.assertEqual(r["by_method"][S.SIG], {"attempts": 4, "http_429": 2, "share": 0.5})
+        self.assertEqual(r["by_method"]["getTransaction"], {"attempts": 2, "http_429": 0, "share": 0.0})
+        self.assertEqual(r["by_phase"]["phase2"], {"attempts": 5, "http_429": 2, "share": 0.4})
+        self.assertEqual(r["by_phase"]["phase3"], {"attempts": 1, "http_429": 0, "share": 0.0})
+        self.assertEqual(r["first_try_by_10min"], [
+            {"window_utc": "2025-12-03T10:00Z", "first_tries": 2, "first_try_429": 1, "share": 0.5},
+            {"window_utc": "2025-12-03T10:10Z", "first_tries": 2, "first_try_429": 1, "share": 0.5}])
+
+    def test_stop_by_time_sends_no_call_and_ends_the_day_cleanly(self):
+        ch = Chain()
+        cs, _ = self.client(ch, clock=lambda: 2_000.0, stop_by=1_000.0)
+        with self.assertRaises(S.ClockStop):
+            cs.sigs("X")
+        self.assertEqual(ch.calls, [])
+        self.assertTrue(issubclass(S.ClockStop, S.Stop))
 
     def test_http_errors_other_than_429_and_5xx_are_not_retried(self):
         ch = Chain()
@@ -248,6 +361,7 @@ class Units(Temp):
 
     def test_rate_comes_from_the_budget(self):
         cs = S.Rpc("https://node.example/T", M(), COST, post=Chain().post, rps=3.75)
+        self.assertEqual((cs.sig_pace.per, cs.sig_pace.window), (1, 3.0))         # 26.1d.A
         self.assertEqual((cs.pace.per, cs.pace.window), (3.75, 1.0))
 
     def test_missing_transaction_is_counted_not_raised(self):
@@ -269,7 +383,7 @@ class Secrets(Temp):
             self.assertNotIn("alchemy.com", masked)
         def boom(u, body):
             raise RuntimeError("HTTP 500")
-        cs = S.Rpc(url, M(), COST, post=boom, sleep=lambda s: None, pace=FAST)
+        cs = S.Rpc(url, M(), COST, post=boom, sleep=lambda s: None, pace=FAST, sig_pace=FAST)
         with self.assertRaises(S.ProviderFail) as cm:
             cs.sigs("X")
         self.assertNotIn("abcdef0123456789", str(cm.exception))

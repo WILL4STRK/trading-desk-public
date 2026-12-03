@@ -50,6 +50,9 @@ HIST_PAGES = 11
 HIST_TX_CAP = 300           # more successful transactions than this in a history window: too_active
 GT_PER_MIN = 6
 RETRY_WAIT = (2, 4, 8)      # 26.1c.A: up to 3 retries; the server's Retry-After wins when it is whole seconds
+RETRY_WAIT_SIG = (5, 15, 45)  # 26.1d.B: getSignaturesForAddress waits, every failure kind
+SIG_GAP = 3.0               # 26.1d.A: at least 3 s between getSignaturesForAddress attempts, on top of the shared pace
+SIG = "getSignaturesForAddress"
 RETRY_AFTER_MAX = 60        # a longer Retry-After is not waited for: the call fails
 LOCK_YOUNG = 30             # an unreadable alchemy.lock younger than this (by mtime) is busy, not stale
 FAIL_STOP = 3
@@ -66,6 +69,10 @@ class DayCap(Stop):
 
 class PhaseCap(Stop):
     pass
+
+
+class ClockStop(Stop):
+    """The run's --stop-by time has come: no further call is sent; the day ends cleanly like a cap."""
 
 
 class CoinCap(Stop):
@@ -197,9 +204,14 @@ class Rpc:
     """JSON-RPC reads at most `rps` a second, retries included (26.1c.A). A successful call is booked; every failed attempt goes to
     errors.jsonl (26.1c.B). The URL is never raised or logged."""
 
-    def __init__(self, url, meter, cost, post=_post, rps=1.0, sleep=time.sleep, pace=None, errors=None, clock=time.time):
+    def __init__(self, url, meter, cost, post=_post, rps=1.0, sleep=time.sleep, pace=None, errors=None, clock=time.time,
+                 sig_pace=None, stop_by=None):
         self.url, self.m, self.cost, self.post, self.sleep = url, meter, cost, post, sleep
         self.pace = pace or C.Pacer(rps, 1.0, sleep=sleep)
+        self.sig_pace = sig_pace or C.Pacer(1, SIG_GAP, sleep=sleep)     # 26.1d.A
+        self.stop_by = stop_by
+        self.tally = defaultdict(lambda: [0, 0])    # (axis, key) -> [attempts, HTTP 429s]   (26.1d.C)
+        self.bursts = defaultdict(lambda: [0, 0])   # 10-minute UTC window start -> [first tries, first-try 429s]
         self.fails = 0
         self.rpc_errors = defaultdict(int)   # errors by text, for the report
         self.errors, self.clock = Path(errors) if errors else None, clock
@@ -218,13 +230,40 @@ class Rpc:
         with open(self.errors, "a", encoding="utf-8") as f:
             f.write(C.mask(json.dumps(row, sort_keys=True)) + "\n")
 
+    def _count(self, method, attempt, t, is429):
+        for key in (("method", method), ("phase", self.m.phase)):
+            self.tally[key][0] += 1
+            self.tally[key][1] += is429
+        if attempt == 1:
+            w = int(t // 600 * 600)
+            self.bursts[w][0] += 1
+            self.bursts[w][1] += is429
+
+    def rate_report(self):
+        """26.1d.C: the 429 share per method and per phase, and the first-try 429 share per 10-minute UTC window."""
+        def row(n, k):
+            return {"attempts": n, "http_429": k, "share": round(k / n, 4) if n else None}
+        out = {"by_method": {}, "by_phase": {}}
+        for (axis, key), (n, k) in sorted(self.tally.items()):
+            out["by_" + axis][key] = row(n, k)
+        out["first_try_by_10min"] = [{"window_utc": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime(w)), "first_tries": n,
+                                      "first_try_429": k, "share": round(k / n, 4) if n else None}
+                                     for w, (n, k) in sorted(self.bursts.items())]
+        return out
+
     def rpc(self, method, params):
         cost = self.cost[method]
         err = None
-        for attempt in range(1, len(RETRY_WAIT) + 2):
+        waits = RETRY_WAIT_SIG if method == SIG else RETRY_WAIT
+        for attempt in range(1, len(waits) + 2):
+            if self.stop_by is not None and self.clock() >= self.stop_by:
+                raise ClockStop("stop-by time reached")
             self.m.check(cost)
+            if method == SIG:
+                self.sig_pace.wait()          # its own pace first, then the shared one: both apply, retries included
             self.pace.wait()                  # retries wait in the same queue as first tries
             self.attempts += 1
+            t_sent = self.clock()
             kind, status, headers, retryable = "rpc", None, {}, True
             try:
                 r = self.post(self.url, {"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
@@ -240,19 +279,22 @@ class Rpc:
             else:
                 e = r.get("error") if isinstance(r, dict) else {"code": 0, "message": "bad reply"}
                 if not e:
+                    self._count(method, attempt, t_sent, False)
                     self.m.book(method, cost)
                     self.fails = 0
                     return r.get("result")
                 code = e.get("code")
                 err = C.mask("%s error %s: %s" % (method, code, e.get("message")))
                 if code not in (429, -32429, -32005, -32603, -32000, 0):
+                    self._count(method, attempt, t_sent, False)
                     self.fails = 0
                     raise RpcError(err)               # a definite answer (missing, unsupported): the caller decides
                 status = code
+            self._count(method, attempt, t_sent, status == 429 or status == -32429)
             wait = None
-            if retryable and attempt <= len(RETRY_WAIT):
+            if retryable and attempt <= len(waits):
                 ra = retry_after(headers)
-                wait = RETRY_WAIT[attempt - 1] if ra is None else ra
+                wait = waits[attempt - 1] if ra is None else ra
                 if wait > RETRY_AFTER_MAX:
                     wait = None
             self._log_error(method, attempt, kind, status, wait, headers, err)
@@ -612,7 +654,8 @@ def run_day(day, ledger, cs, fx, meter, raw_desk, log=print, now=None):
                 s["failed_once"] += 1
         except Stop as e:
             stop = e
-            s["skipped_cap" if not isinstance(e, ProviderStop) else "skipped_provider"] += len(todo) - i
+            what = "skipped_provider" if isinstance(e, ProviderStop) else "skipped_clock" if isinstance(e, ClockStop) else "skipped_cap"
+            s[what] = s.get(what, 0) + len(todo) - i
         else:
             ledger.commit_coin(k, cday, t_run, meter.coin_used, early, dev, json.dumps(info))
             s["done"] += 1
@@ -826,6 +869,7 @@ def main(argv=None):
     ap.add_argument("cmd", choices=["run", "status"])
     ap.add_argument("--day")
     ap.add_argument("--dry", action="store_true", help="write to dryrun/ with its own ledger (26.E item 2)")
+    ap.add_argument("--stop-by", help="UTC time YYYY-MM-DDTHH:MM:SSZ after which no call is sent (the day ends cleanly)")
     a = ap.parse_args(argv)
     home = ROOT / "dryrun" if a.dry else ROOT
     lock = Lock(ROOT / "scan.lock")
@@ -855,8 +899,11 @@ def main(argv=None):
                 C.atomic_write(out, json.dumps({"day": day, "alchemy_busy": True, "holder": e.holder}, indent=1, default=str) + "\n")
             raise SystemExit(3)
         try:
+            stop_by = None
+            if a.stop_by:
+                stop_by = datetime.datetime.strptime(a.stop_by, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc).timestamp()
             cs = Rpc(load_url(), meter, {"getSignaturesForAddress": bud["cu_sig"], "getTransaction": bud["cu_tx"]}, rps=bud["rps"],
-                     errors=home / "errors.jsonl")
+                     errors=home / "errors.jsonl", stop_by=stop_by)
             fx = SFetch(home / "cache")
             s, rows = run_day(day, led, cs, fx, meter, memeseasons.read_shared(DESK_FILE), log)
         finally:
@@ -864,6 +911,8 @@ def main(argv=None):
         s["budget"] = bud
         s["attempts"] = cs.attempts
         s["errors_log"] = dict(cs.err_lines)
+        s["rate_429"] = cs.rate_report()
+        s["stop_by"] = a.stop_by
         write_outputs(home, day, s, rows)
         log("day %s: %d CU, %d coins, %d runners, %d candidates, stopped=%s" % (
             day, meter.used, s["coins"], s["runners"], s["candidates"], s["stopped"]))
