@@ -1936,3 +1936,26 @@ seen restarts the count and is logged in docs/CHANGES.md.
   quiet period with fewer than 3 open coins and clean empty answers is not an outage.
 - **Step 0's lag between chain and desk listing** is not an entry delay for G1; G1 enters on chain time.
 - **Section numbering.** Section 25 is reserved for C1b and section 26 is S1 (PR #73, a draft); this is 27.
+
+### 27.1 Amendment, 2026-12-03 (in review of PR #77, before any step 1 start and before any step 1 data exists)
+
+1. **Our own downtime is an outage.** The step 1 process writes a heartbeat every 10 s (`state.json`). At each start, the
+   time since the last heartbeat is a **gap** if it is more than **15 s** (a first start has no heartbeat and no gap). A
+   gap is treated **exactly like a provider outage of that span** (27.A): the 120 s, 10-minute and 2-minute clocks do
+   not run during it, and nothing fires for it. A gap of **2 minutes or less only pauses the clocks**. A gap of **more
+   than 2 minutes voids** every unit with a leg open, or with a leg waiting for its entry read whose due time is at or
+   before the gap's end (27.D); a control that was due during the gap is **voided with its unit, not scored as cash**; a
+   control due after the gap is not touched. A G1 entry still waiting at the start of the gap has no fill: logged
+   `outage`, never a unit. If a provider outage was still open when the process stopped, it continues through the gap
+   and ends at the first read that is not an outage read.
+2. **Outage length is measured to the first read that is not an outage read** (27.A). Reads are 15 or 30 s apart, and
+   the 10-a-minute caps can stretch them at busy hours, so a measured outage can be up to one read gap longer than the
+   true one. This is conservative toward voiding and is not corrected. The p90 gap between price reads is reported by
+   `status` (counts only).
+3. **The price source check.** Before this amendment a live read of two non-graduation mints (BONK, JUP) confirmed the
+   parsed shapes of both sources (`data[].attributes.price_usd`, `included[]` pools with `reserve_in_usd`). GeckoTerminal's
+   top pool is not always DexScreener's pair with the most liquidity (JUP: $1.60 M against $0.48 M), so a fill that falls
+   back to GeckoTerminal can show a different liquidity, and a different price impact, than DexScreener would. The
+   source of every read is logged (27.C); no number in 27 changes.
+
+Nothing else in section 27 changes.
