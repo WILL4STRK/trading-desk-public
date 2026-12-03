@@ -2057,3 +2057,49 @@ its own folder, as a **tool test only**, never candidates or results. It is repo
 counts, CU booked by type and phase against the day cap, runners processed, done, dropped by kind (listed), `failed_once`, wall time,
 whether the readiness bar of 26.1c.D is met, whether `alchemy_busy` or a stale lock was seen, and the CU the user reads on the dashboard
 for its window.
+
+### 26.1d Amendment, 2026-12-03 (after the third Alchemy dry run, before any scan candidate data exists): a separate pace and slower retries for signature pages
+
+**Why.** The third dry run (scan day 2026-12-02, a tool test, 0 candidates, never part of the series) ran with the code of 26.1c and
+exclusive use of the key (no other user of `alchemy.url` in its window). It missed the readiness bar of 26.1c.D: 6 of 20 processed
+runners were `failed_once` (bar: at most 1), with no `provider_stop`. Its `errors.jsonl` shows the 429s are **method-specific**:
+`getSignaturesForAddress` drew 546 HTTP 429 in 1,322 attempts (41 %), `getTransaction` 39 in 5,014 (0.8 %). All 6 calls that still
+failed after 3 retries were signature pages. No 429 carried `Retry-After` or any rate-limit header, so every wait was the 2/4/8 s
+backoff. Booked and charged CU were 229,960 (5,749 successful calls x 40). No wallet, candidate or P&L from any dry run is used. This
+amendment changes only what it names; 26, 26.1, 26.1b and 26.1c (with its as-implemented lock note) hold otherwise.
+
+**T26.1d.** The author time of the commit that adds this heading (read from git). The code changes, the tests, the fourth dry run and
+every scan output come after it.
+
+**26.1d.A A pace of its own for signature pages.** Every `getSignaturesForAddress` call (in every phase: pool pages and wallet
+histories), first tries and retries alike, waits until **at least 3 s** have passed since the previous `getSignaturesForAddress`
+attempt, **in addition to** the shared pace of 26.1b.A (at most 1.5 requests a second, one process). Both waits apply; neither
+replaces the other. `getTransaction` keeps only the shared pace. A 429 is still never a reason to raise either pace.
+
+**26.1d.B Slower retries for signature pages (replaces the 2/4/8 s of 26.1c.A for this method only).** A failed
+`getSignaturesForAddress` attempt (429, 5xx or transport error) is retried after **5 s, 15 s, then 45 s**, still **up to 3 retries**.
+The `Retry-After` rule of 26.1c.A is unchanged (whole seconds, at most 60 s, otherwise the call fails), and the 3 s signature pace of
+26.1d.A still applies after any wait. `getTransaction` keeps 2/4/8 s. Failed attempts are still not charged and not booked. A call that
+still fails is persistently failed as before (`failed_once`, retried once on the next scan day, then `dropped_fail`; 3 in a row is
+`provider_stop`).
+
+**26.1d.C Reporting (summary only; no rule reads it).** The day's summary adds: (1) per method: attempts, HTTP 429s and the 429
+share; (2) per phase: the same; (3) the **first-try 429 share per 10-minute UTC window** (window start, first tries, first-try 429s,
+share), to show bursts. `errors.jsonl` stays as in 26.1c.B.
+
+**26.1d.D Expected wall-time cost.** At the third dry run's counts, the 1,322 signature attempts at one per 3 s need **about 66 min
+at least** (3,966 s), against about 71 min for the whole of phase 2 in that run. Its 5,014 `getTransaction` attempts at 1.5 a second
+need about 56 min more, since one process makes the calls one after another. If the 429 counts stayed as they were, the waits beyond
+3 s would add about 39 min: 467 first retries x 2 s, 55 second x 12 s, and 18 third x 42 s. Phase 2 would then take **about 2 h 40 min**. With no
+signature 429s at all, it would take about 1 h 35 min (776 pages x 3 s plus 4,973 transactions at 1.5 a second). Phase 1 (candles,
+no CU) took about 1.5 to 2 h in the dry runs. A run starting at 06:15 UTC (26.E) would so end at about 10:00 to 11:00 UTC, before the
+trading window (09:00 ET, 14:00 UTC), with about 3 h to spare. The day cap, not the clock, still ends a long day; a run still going at
+13:45 UTC is reported as such. These are estimates from one tool test, not results.
+
+**26.1d.E Unchanged.** The readiness bar of 26.1c.D (`failed_once` at most 1 of the 20 processed coins, no `provider_stop`; the raw
+429 share reported, not gated), the 20 runners a day, the day cap, the phase 2 share, the page cap of 150, the early window, 20 wallet
+histories a day, `errors.jsonl`, the shared `alchemy.lock` and all rules of 26.A and outputs of 26.D.
+
+**26.1d.F Fourth dry run.** After the user's review of this section and the code, and offline tests, one hand dry run at a time
+**the user gives**, into its own folder, as a **tool test only**, never candidates or results. It is reported as in 26.1c.G, plus the
+reports of 26.1d.C and the phase 2 wall time against 26.1d.D.
