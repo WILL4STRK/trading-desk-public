@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- G1 step 1 code (docs/MEME.md section 27), paper only, **not started and not registered**: `research/g1/step1.py` enters
+  a paper buy on a pump.fun graduation read by `grads.py` (unchanged), with a random-entry control, DexScreener then
+  GeckoTerminal prices, the outage rule and voiding, and the dev looks and holdout. Logs and state only in
+  `C:\Trading\research\g1s1\`. `research/g1/run_g1s1.ps1` and `register_g1s1.ps1` (task "G1 step 1") are written, not run.
+
 - Telegram, strong only (`TG_STRONG_ONLY = True` in research/copy/fastpath.py): Telegram gets only buys and
   [COPY NOW] whose final tier is STRONG (a rug-filter downgrade is not sent) and the sells of buys it sent.
   calls.jsonl, ntfy, digests and paper files unchanged. False = as before.
