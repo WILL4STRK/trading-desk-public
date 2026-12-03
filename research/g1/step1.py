@@ -40,6 +40,7 @@ ENTRY_DELAY_S = 3.0            # entry read at least 3 s after t_det (control: a
 ENTRY_WINDOW_S = 120.0         # no price in the 120 s after that = no fill (G1) / cash (control); outage time not counted
 OUTAGE_MIN_MINTS = 3           # 27.A: "every mint asked" needs at least 3 mints
 VOID_AFTER_S = 120.0           # an outage of more than 2 minutes voids the units it met
+GAP_MIN_S = 15.0               # 27.1: our own downtime longer than this (heartbeat every 10 s) is an outage span
 HOLD_S = 3600.0                # 27.C: 60-minute time exit, no stop, no target
 GRACE_S = 120.0                # time limit with no price: 2 minutes of grace, then dead pool
 DEAD_RUN_S = 600.0             # per-coin: no price for 10 minutes in a row
@@ -187,18 +188,22 @@ class Engine:
         self.units, self.missed, self.outs, self.cur, self.gaps = {}, [], [], None, []
         self.n_out = 0
         self.log = C.Log(self.home / "events.jsonl")
+        self.reads = C.Log(self.home / "reads.jsonl")      # one line per price read: time and mints asked (counts only)
         self.grads_path, self.off, self.last_read = self.home / "grads.jsonl", 0, 0.0
         for r in self.log.rows():                  # the state is the fold of what was logged
             self.apply(r)
         st = self._load_state()
         t0 = self.clock()
-        beat = st.get("heartbeat")
-        if beat and reader is not None and t0 - beat > 60:   # our own downtime: logged, no rule changes (27.F)
-            self.emit({"ev": "gap", "id": "gap:%d" % beat, "t": t0, "from": beat})
         for sig, u in self.units.items():
             for l in u.legs():
                 if l.state == "open":
                     l.last_px = (st.get("last_px") or {}).get("%s:%s" % (sig, l.name), t0)
+        beat = st.get("heartbeat")
+        if (beat and reader is not None and t0 - beat > GAP_MIN_S and self.cur is None
+                and "outage:%.3f" % beat not in self.log):
+            # 27.1: our own downtime is an outage of that span: it pauses the clocks, and over 2 minutes it voids
+            self.emit({"ev": "outage", "id": "outage:%.3f" % beat, "t": beat, "why": "gap"})
+            self._end_outage(t0)
 
     # -- state -------------------------------------------------------------------------------------------------------------
     def _load_state(self):
@@ -230,13 +235,12 @@ class Engine:
             return
         if ev == "outage":
             self.cur, self.n_out = r["t"], self.n_out + 1
+            if r.get("why") == "gap":
+                self.gaps.append(r)
             return
         if ev == "outage_end":
             self.outs.append((self.cur, r["t"]))
             self.cur = None
-            return
-        if ev == "gap":
-            self.gaps.append(r)
             return
         u = self.units[r["sig"]]
         leg = u.g1 if r.get("leg") == "g1" else u.ctl
@@ -301,6 +305,7 @@ class Engine:
 
     def on_read(self, r):
         t, asked = r["t"], set(r["asked"])
+        self.reads.add({"id": "read:%.3f" % t, "t": t, "n": len(asked), "outage": r["outage"]})
         if r["outage"]:
             if self.cur is None:
                 self.emit({"ev": "outage", "id": "outage:%.3f" % t, "t": t})
@@ -378,6 +383,12 @@ class Engine:
                 "ctl_cash": sum(u.ctl is not None and u.ctl.state == "cash" for u in us),
                 "voided": sum(u.void for u in us), "outages": self.n_out, "gaps": len(self.gaps),
                 "resolved_units": sum(u.resolved and not u.void for u in us)}
+
+    def read_gap_p90_s(self):
+        """p90 of the seconds between consecutive price reads (the 10 a minute caps can stretch them); None under 2 reads."""
+        ts = sorted(x["t"] for x in self.reads.rows())
+        d = sorted(b - a for a, b in zip(ts, ts[1:]))
+        return round(d[int(0.9 * (len(d) - 1))], 1) if d else None
 
     # -- looks (27.D) -----------------------------------------------------------------------------------------------------
     def counted(self):
@@ -567,7 +578,8 @@ def main(argv=None):
     if a.cmd == "run":
         run()
     elif a.cmd == "status":
-        print(json.dumps(Engine(HOME).counts(), indent=1, sort_keys=True))
+        e = Engine(HOME)
+        print(json.dumps(dict(e.counts(), read_gap_p90_s=e.read_gap_p90_s(), reads=len(e.reads.ids)), indent=1, sort_keys=True))
     elif a.cmd == "look":
         print(json.dumps(look(HOME, a.n), indent=1, sort_keys=True))
     else:

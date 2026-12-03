@@ -399,8 +399,138 @@ class Restart(Base):
         self.assertEqual(st["heartbeat"], self.clock.t)
         self.assertFalse((self.home / "state.json.tmp").exists())
         self.clock.t += 300
-        e2 = self.engine()                                                  # our own downtime is logged, nothing else
+        e2 = self.engine()                                                  # our own downtime is an outage span (27.1)
         self.assertEqual(e2.counts()["gaps"], 1)
+        self.assertTrue(e2.units["s1"].void)
+
+
+def raw(home, rows):
+    with open(Path(home) / "events.jsonl", "a", encoding="utf-8", newline="\n") as f:
+        for r in rows:
+            f.write(json.dumps(r) + "\n")
+
+
+def beat(home, t):
+    (Path(home) / "state.json").write_text(json.dumps({"heartbeat": t, "last_px": {}}), encoding="utf-8")
+
+
+def g_rows(sig, mint, tc, fill=True, close=False, due=None):
+    r = [{"ev": "grad", "id": "grad:" + sig, "sig": sig, "mint": mint, "t_chain": tc, "t_det": tc + 5, "lag": 5, "status": "new"}]
+    if fill:
+        due = tc + 5000 if due is None else due
+        r.append({"ev": "fill", "id": sig + ":g1:fill", "sig": sig, "leg": "g1", "t": tc + 6, "px": 1.0, "liq": 20000,
+                  "fill": 1.02, "src": "dex"})
+        r.append({"ev": "ctl_draw", "id": sig + ":ctl:draw", "sig": sig, "d": due - tc, "due": due})
+    if close:
+        r.append({"ev": "close", "id": sig + ":g1:close", "sig": sig, "leg": "g1", "t": tc + 3606, "why": "time", "net": -3.8})
+    return r
+
+
+class Gap(Base):
+    """27.1: our own downtime (heartbeat to restart) is an outage of that span."""
+
+    def test_a_gap_of_90_s_only_pauses_the_clocks(self):
+        self.net.both(M1, 1.0, 20000)
+        grad(self.home, "s1", M1, T0 - 5, T0)
+        self.run_for(45, 5)
+        self.eng.save()
+        t_beat = self.clock.t
+        self.clock.t += 90
+        e2 = self.engine()
+        u = e2.units["s1"]
+        self.assertFalse(u.void)
+        self.assertEqual(u.g1.state, "open")
+        self.assertEqual(e2.counts()["gaps"], 1)
+        self.assertIsNone(e2.cur)
+        self.assertEqual(e2.eff(t_beat, t_beat + 90), 0)                    # the span runs no clock
+        self.assertEqual(e2.eff(t_beat - 10, t_beat + 100), 20)
+        self.assertEqual(e2.counts()["voided"], 0)
+
+    def test_a_gap_of_15_s_or_less_is_not_a_gap(self):
+        self.net.both(M1, 1.0, 20000)
+        grad(self.home, "s1", M1, T0 - 5, T0)
+        self.run_for(20, 5)
+        self.eng.save()
+        self.clock.t += 15
+        self.assertEqual(self.engine().counts()["gaps"], 0)
+
+    def test_a_gap_over_2_minutes_voids_open_and_due_waiting_legs_only(self):
+        beat(self.home, T0 + 900)
+        raw(self.home, g_rows("uA", M1, T0 - 100, close=True, due=T0 + 1000)                    # control due during the gap
+            + g_rows("uB", M2, T0 - 90, close=True, due=T0 + 2000)                              # control due after the gap
+            + g_rows("uC", M3, T0 + 845, fill=False)                                            # G1 still waiting
+            + g_rows("uD", "MintD" + "1" * 30, T0 + 100))                                       # G1 open
+        self.clock.t = T0 + 1200                                                                # a 300 s gap
+        e = self.engine()
+        a, b, c, d = (e.units[s] for s in ("uA", "uB", "uC", "uD"))
+        self.assertTrue(a.void)
+        self.assertEqual(a.ctl.state, "void")                                                   # voided, not cash
+        self.assertFalse(b.void)
+        self.assertEqual(b.ctl.state, "wait")
+        self.assertFalse(c.void)
+        self.assertEqual((c.g1.state, c.g1.close["why"]), ("nofill", "outage"))                 # never a unit
+        self.assertTrue(d.void)
+        k = e.counts()
+        self.assertEqual((k["voided"], k["g1_outage"], k["gaps"]), (2, 1, 1))
+        self.assertEqual(e.counted(), [])
+
+    def test_a_gap_does_not_repeat_on_the_next_start(self):
+        beat(self.home, T0 + 900)
+        raw(self.home, g_rows("uD", M1, T0 + 100))
+        self.clock.t = T0 + 1200
+        n = len(self.engine().log.rows())
+        e2 = self.engine()                                                  # the heartbeat file is still the old one
+        self.assertEqual(len(e2.log.rows()), n)
+        self.assertEqual(e2.counts()["voided"], 1)
+
+    def test_an_open_provider_outage_continues_through_the_gap(self):
+        beat(self.home, T0 + 900)
+        raw(self.home, g_rows("uD", M1, T0 + 100) + [{"ev": "outage", "id": "outage:%.3f" % (T0 + 880), "t": T0 + 880}])
+        self.clock.t = T0 + 1200
+        e = self.engine()
+        self.assertEqual(e.cur, T0 + 880)
+        self.assertEqual(e.counts()["gaps"], 0)
+        self.assertFalse(e.units["uD"].void)                                # voided when the first good read ends it
+
+
+class Parsers(Base):
+    def test_gecko_parser_on_the_live_shape(self):
+        bonk = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
+        live = {"data": [{"id": "solana_" + bonk, "type": "token",
+                          "attributes": {"address": bonk, "price_usd": "0.000002131689944"},
+                          "relationships": {"top_pools": {"data": [{"id": "solana_5zpyutJu9ee6jFymDGoK7F6S5Kczqtc9FomP3ueKuyA9",
+                                                                     "type": "pool"}]}}}],
+                "included": [{"id": "solana_5zpyutJu9ee6jFymDGoK7F6S5Kczqtc9FomP3ueKuyA9", "type": "pool",
+                              "attributes": {"reserve_in_usd": "217216.9352"}}]}
+        out, failed = S.gecko_prices([bonk], lambda url: live, S.C.Pacer(10, 60.0, self.clock, self.clock.sleep))
+        self.assertFalse(failed)
+        self.assertEqual(out[bonk], {"px": 2.131689944e-06, "liq": 217216.9352, "src": "gecko"})
+
+    def test_gecko_token_without_a_pool_reserve_is_no_price(self):
+        live = {"data": [{"attributes": {"address": M1, "price_usd": "1.0"},
+                          "relationships": {"top_pools": {"data": []}}}], "included": []}
+        out, _ = S.gecko_prices([M1], lambda url: live, S.C.Pacer(10, 60.0, self.clock, self.clock.sleep))
+        self.assertEqual(out, {})
+
+
+class Status(Base):
+    def test_p90_gap_between_price_reads(self):
+        t = T0
+        for d in [10] * 5 + [12, 14, 16, 18, 20, 100]:
+            t += d
+            self.eng.reads.add({"id": "read:%.3f" % t, "t": t, "n": 3, "outage": False})
+        self.assertEqual(self.eng.read_gap_p90_s(), 20.0)                   # 11 gaps: the p90 is the 10th smallest
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        self.assertIsNone(S.Engine(d).read_gap_p90_s())                     # under 2 reads: none
+
+    def test_reads_are_logged_by_the_engine(self):
+        self.net.both(M1, 1.0, 20000)
+        grad(self.home, "s1", M1, T0 - 5, T0)
+        self.run_for(200, 5)
+        self.assertGreaterEqual(len(self.eng.reads.ids), 5)
+        g = self.eng.read_gap_p90_s()
+        self.assertTrue(15 <= g <= 30)
 
 
 class Caps(Base):
