@@ -2039,6 +2039,15 @@ runner (or any other user) honour it is the user's to arrange and is outside thi
 in `C:\Trading\secrets\`. The CU the user reads on the dashboard for the window of a dry run stays the cross-check against calls made
 by anything else.
 
+*As implemented (2026-12-03, after dry run 3, before any registration; shared by every user of the key).* The lock file is one JSON
+object with exactly these keys: `pid` (integer), `start` (integer: the creation FILETIME of that process from Windows
+`GetProcessTimes`, read with stdlib `ctypes` `OpenProcess`), `user` (string naming the holder, e.g. `S1 scan`), and `taken_utc`
+(when the lock was taken, `YYYY-MM-DDTHH:MM:SSZ`; this replaces the scan's earlier `start_utc`). It is created with create-new and
+removed only by its holder. A file whose `pid` and `start` are integers and whose `pid` is alive with that same `start` is **busy**.
+A file that cannot be read in this format (not JSON, empty, half-written, a key missing or not an integer) is **busy if it is younger
+than 30 s by its modification time** (its writer may be mid-write) and **stale** if older. Any other file is stale. A stale file is
+logged and replaced. Busy means no call, `alchemy_busy` in the log and summary, and exit code 3.
+
 **26.1c.F Unchanged.** At most 20 runners a day in SHA-256(mint) order; the day cap (0.4 x M / 30), the phase 2 share (75 %), the early
 window (400 + 100), 20 wallet histories a day, the pace of 26.1b.A, the retry-once-next-day rule of 26.1b.C, all rules of 26.A and the
 outputs of 26.D. `cu.json` stays as verified; a real run still refuses to start unless all four figures are verified.

@@ -624,11 +624,44 @@ class AlchemyLockTests(Temp):
         self.lock(lambda pid: 9999 if pid == 222 else 7, pid=333, log=msgs.append)      # pid 222 is alive but started later
         self.assertTrue(any("stale" in m for m in msgs))
 
-    def test_unreadable_lock_is_stale(self):
-        (self.dir / "alchemy.lock").write_text("not json", encoding="utf-8")
-        k = self.lock(lambda pid: 1)
+    def age(self, seconds):
+        import os
+        import time
+        t = time.time() - seconds
+        os.utime(self.dir / "alchemy.lock", (t, t))
+
+    def test_unreadable_lock_older_than_30_s_is_stale(self):
+        for body in ("not json", "", '{"pid": 222, "start": "5000"}', '{"pid": 222}', "[1, 2]"):
+            (self.dir / "alchemy.lock").write_text(body, encoding="utf-8")
+            self.age(31)
+            msgs = []
+            k = self.lock(lambda pid: 1, log=msgs.append)
+            self.assertTrue(any("stale" in m for m in msgs), body)
+            k.release()
+            self.assertFalse((self.dir / "alchemy.lock").exists())
+
+    def test_unreadable_or_half_written_lock_younger_than_30_s_is_busy(self):
+        for body in ("", '{"pid": 222, "sta', "not json"):
+            (self.dir / "alchemy.lock").write_text(body, encoding="utf-8")
+            self.age(29)
+            with self.assertRaises(S.AlchemyBusy) as cm:
+                self.lock(lambda pid: 1, pid=333)
+            self.assertTrue(cm.exception.holder["unreadable"])
+            self.assertEqual((self.dir / "alchemy.lock").read_text(encoding="utf-8"), body)     # left alone
+
+    def test_lock_file_uses_the_shared_format(self):
+        k = S.AlchemyLock(self.dir / "alchemy.lock", lambda m: None, pid=111, start_of=lambda pid: 133_000_000_000_000_000 + pid,
+                          clock=lambda: 1_764_756_000.0)
+        rec = json.loads((self.dir / "alchemy.lock").read_text(encoding="utf-8"))
+        self.assertEqual(rec, {"pid": 111, "start": 133_000_000_000_000_111, "user": "S1 scan", "taken_utc": "2025-12-03T10:00:00Z"})
         k.release()
-        self.assertFalse((self.dir / "alchemy.lock").exists())
+
+    def test_another_users_lock_in_the_shared_format_is_honoured(self):
+        (self.dir / "alchemy.lock").write_text(json.dumps({"pid": 222, "start": 777, "user": "pumpgroups", "taken_utc": "x"}),
+                                               encoding="utf-8")
+        with self.assertRaises(S.AlchemyBusy) as cm:
+            self.lock(lambda pid: 777 if pid == 222 else 1, pid=333)
+        self.assertEqual(cm.exception.holder["user"], "pumpgroups")
 
     def test_release_never_removes_someone_elses_lock(self):
         k = self.lock(lambda pid: 1, pid=111)

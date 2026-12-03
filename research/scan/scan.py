@@ -51,6 +51,7 @@ HIST_TX_CAP = 300           # more successful transactions than this in a histor
 GT_PER_MIN = 6
 RETRY_WAIT = (2, 4, 8)      # 26.1c.A: up to 3 retries; the server's Retry-After wins when it is whole seconds
 RETRY_AFTER_MAX = 60        # a longer Retry-After is not waited for: the call fails
+LOCK_YOUNG = 30             # an unreadable alchemy.lock younger than this (by mtime) is busy, not stale
 FAIL_STOP = 3
 DAY = 86400
 
@@ -756,29 +757,44 @@ class AlchemyBusy(SystemExit):
 
 
 class AlchemyLock:
-    """26.1c.E: no call unless this file is ours. It holds pid and process start time; a holder that is alive with the same start
-    time means 'busy', anything else is stale and is replaced (and logged). Only a process that also uses the file is seen."""
+    """26.1c.E: no call unless this file is ours. Shared format, one JSON object: pid (int), start (the GetProcessTimes creation
+    FILETIME of that pid, int), user (str), taken_utc (when the lock was taken). A holder alive with the same start time means
+    'busy'; an unreadable or half-written file younger than LOCK_YOUNG s by mtime is also 'busy' (its writer may be mid-write);
+    anything else is stale and is replaced (and logged). Only a process that also uses the file is seen."""
 
-    def __init__(self, path, log=print, pid=None, start_of=proc_start):
+    def __init__(self, path, log=print, pid=None, start_of=proc_start, user="S1 scan", clock=time.time):
         self.path, self.log, self.start_of = Path(path), log, start_of
         self.pid = os.getpid() if pid is None else pid
         self.holder = None
         self.path.parent.mkdir(parents=True, exist_ok=True)
         for _ in range(3):
             start = start_of(self.pid)
-            body = json.dumps({"pid": self.pid, "start": start, "start_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                               "user": "S1 scan"})
+            body = json.dumps({"pid": self.pid, "start": start, "user": user,
+                               "taken_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(clock()))})
             try:
                 fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
             except FileExistsError:
                 try:
                     rec = json.loads(self.path.read_text(encoding="utf-8"))
-                    live = start_of(int(rec["pid"])) == rec["start"] and rec["start"] is not None
-                except (OSError, ValueError, KeyError, TypeError):
-                    rec, live = {"unreadable": True}, False
+                    if not (isinstance(rec, dict) and type(rec.get("pid")) is int and type(rec.get("start")) is int):
+                        raise ValueError("not the shared format")
+                    live = start_of(rec["pid"]) == rec["start"]
+                except FileNotFoundError:
+                    continue                                       # released meanwhile: try again
+                except (OSError, ValueError):
+                    try:
+                        age = clock() - self.path.stat().st_mtime
+                    except FileNotFoundError:
+                        continue
+                    rec = {"unreadable": True, "age_s": round(age, 1)}
+                    if age < LOCK_YOUNG:
+                        self.holder = rec
+                        raise AlchemyBusy("alchemy_busy: %s is unreadable and %.1f s old (may be mid-write)" % (self.path, age), rec)
+                    live = False
                 if live:
                     self.holder = rec
-                    raise AlchemyBusy("alchemy_busy: %s is held by pid %s (started %s)" % (self.path, rec.get("pid"), rec.get("start_utc")), rec)
+                    raise AlchemyBusy("alchemy_busy: %s is held by pid %s (%s, taken %s)" % (
+                        self.path, rec.get("pid"), rec.get("user"), rec.get("taken_utc")), rec)
                 self.log("alchemy.lock stale (holder %s), replaced" % json.dumps(rec))
                 try:
                     self.path.unlink()
