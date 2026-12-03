@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- G1 step 1 run 0 is void (docs/MEME.md 27.2): three of four fills were into pools holding $8 to $39. `step1.py` now
+  ignores bonding-curve pairs (DexScreener `pumpfun`, GeckoTerminal `pump-fun`), treats an entry read under $1,000
+  liquidity as no price (the leg keeps waiting inside its 120 s window), and logs `dex` and `pair` on every fill and
+  close. Exits unchanged. Nothing is started or registered; run 1 needs a fresh pin and a fresh folder.
+
 - G1 step 1 code (docs/MEME.md section 27), paper only, **not started and not registered**: `research/g1/step1.py` enters
   a paper buy on a pump.fun graduation read by `grads.py` (unchanged), with a random-entry control, DexScreener then
   GeckoTerminal prices, the outage rule and voiding, and the dev looks and holdout. Logs and state only in

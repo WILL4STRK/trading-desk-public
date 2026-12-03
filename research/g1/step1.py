@@ -40,7 +40,9 @@ ENTRY_DELAY_S = 3.0            # entry read at least 3 s after t_det (control: a
 ENTRY_WINDOW_S = 120.0         # no price in the 120 s after that = no fill (G1) / cash (control); outage time not counted
 OUTAGE_MIN_MINTS = 3           # 27.A: "every mint asked" needs at least 3 mints
 VOID_AFTER_S = 120.0           # an outage of more than 2 minutes voids the units it met
-GAP_MIN_S = 15.0               # 27.1: our own downtime longer than this (heartbeat every 10 s) is an outage span
+ENTRY_MIN_LIQ = 1000.0         # 27.2: an entry read counts as a price only at this liquidity or more (the dead-pool line)
+CURVE_DEX = ("pumpfun", "pump-fun")   # 27.2: DexScreener dexId / GeckoTerminal dex of the bonding curve: never read
+GAP_MIN_S = 15.0              # 27.1: our own downtime longer than this (heartbeat every 10 s) is an outage span
 HOLD_S = 3600.0                # 27.C: 60-minute time exit, no stop, no target
 GRACE_S = 120.0                # time limit with no price: 2 minutes of grace, then dead pool
 DEAD_RUN_S = 600.0             # per-coin: no price for 10 minutes in a row
@@ -79,6 +81,8 @@ def dex_prices(mints, http, pacer):
             continue
         best = {}
         for p in pairs if isinstance(pairs, list) else []:
+            if str(p.get("dexId") or "").lower() in CURVE_DEX:      # 27.2: the bonding-curve pair is never read
+                continue
             base = (p.get("baseToken") or {}).get("address")
             liq = _f((p.get("liquidity") or {}).get("usd")) or 0
             if base in chunk and (base not in best or liq > best[base][0]):
@@ -86,7 +90,7 @@ def dex_prices(mints, http, pacer):
         for m, (liq, p) in best.items():
             px = _f(p.get("priceUsd"))
             if px and liq:
-                out[m] = {"px": px, "liq": liq, "src": "dex"}
+                out[m] = {"px": px, "liq": liq, "src": "dex", "dex": p.get("dexId"), "pair": p.get("pairAddress")}
     return out, failed
 
 
@@ -103,15 +107,22 @@ def gecko_prices(mints, http, pacer):
             failed = True
             continue
         j = j if isinstance(j, dict) else {}
-        pools = {x.get("id"): x.get("attributes") or {} for x in j.get("included") or [] if x.get("type") == "pool"}
+        pools = {x.get("id"): dict(x.get("attributes") or {}, _rel=x.get("relationships") or {})
+                 for x in j.get("included") or [] if x.get("type") == "pool"}
         for t in j.get("data") or []:
             a = t.get("attributes") or {}
             m = a.get("address")
             tops = ((t.get("relationships") or {}).get("top_pools") or {}).get("data") or []
-            liq = max([_f((pools.get(x.get("id")) or {}).get("reserve_in_usd")) or 0 for x in tops] or [0])
+            best = (0, None, None)                          # (reserve, pool address, dex id); curve pools never count (27.2)
+            for x in tops:
+                pa = pools.get(x.get("id")) or {}
+                dex = ((pa.get("_rel") or {}).get("dex") or {}).get("data", {}).get("id")
+                liq = _f(pa.get("reserve_in_usd")) or 0
+                if str(dex or "").lower() not in CURVE_DEX and liq > best[0]:
+                    best = (liq, pa.get("address") or str(x.get("id") or "").split("_", 1)[-1], dex)
             px = _f(a.get("price_usd"))
-            if m in chunk and px and liq:
-                out[m] = {"px": px, "liq": liq, "src": "gecko"}
+            if m in chunk and px and best[0]:
+                out[m] = {"px": px, "liq": best[0], "src": "gecko", "dex": best[2], "pair": best[1]}
     return out, failed
 
 
@@ -125,17 +136,30 @@ class Reader:
         self.dex_pacer = C.Pacer(CALLS_PER_MIN, 60.0, clock, sleep)
         self.gk_pacer = C.Pacer(CALLS_PER_MIN, 60.0, clock, sleep)
 
-    def read(self, mints):
+    def read(self, mints, entry=()):
+        """entry = the mints with an entry read waiting. For them `entry` in the result holds a price only if its
+        liquidity is at least ENTRY_MIN_LIQ (27.2): DexScreener first, then GeckoTerminal (which is also asked for an
+        entry mint whose DexScreener liquidity is under the floor). `prices` is the plain read (exits, outage test)."""
         asked = list(dict.fromkeys(mints))
         prices, dex_failed = dex_prices(asked, self.http, self.dex_pacer)
-        rest = [m for m in asked if m not in prices]
-        gk_failed, gk_called = False, False
+        low = [m for m in dict.fromkeys(entry) if m in prices and prices[m]["liq"] < ENTRY_MIN_LIQ]
+        rest = [m for m in asked if m not in prices] + low
+        gk, gk_failed, gk_called = {}, False, False
         if rest:
             gk, gk_failed = gecko_prices(rest, self.http, self.gk_pacer)
             gk_called = True
-            prices.update(gk)
-        outage = (len(asked) >= OUTAGE_MIN_MINTS and not prices) or (dex_failed and gk_called and gk_failed)
-        return {"t": self.clock(), "prices": prices, "outage": bool(outage), "asked": asked}
+        got = dict(prices)
+        for m in rest:
+            if m in gk and m not in prices:
+                got[m] = gk[m]
+        ent = {}
+        for m in dict.fromkeys(entry):
+            for q in (prices.get(m), gk.get(m)):
+                if q and q["liq"] >= ENTRY_MIN_LIQ:
+                    ent[m] = q
+                    break
+        outage = (len(asked) >= OUTAGE_MIN_MINTS and not got) or (dex_failed and gk_called and gk_failed)
+        return {"t": self.clock(), "prices": got, "entry": ent, "outage": bool(outage), "asked": asked}
 
 
 # ---- the rule -------------------------------------------------------------------------------------------------------------
@@ -292,16 +316,17 @@ class Engine:
     def step(self):
         now = self.clock()
         self.tail()
-        ask, waiting = [], False
+        ask, entry = [], []
         for u in self.units.values():
             for l in u.legs():
                 if l.state == "open" or (l.state == "wait" and now >= l.base + ENTRY_DELAY_S):
                     ask.append(u.mint)
-                    waiting = waiting or l.state == "wait"
-        if not ask or self.reader is None or now - self.last_read < (READ_WAIT_S if waiting else READ_OPEN_S):
+                    if l.state == "wait":
+                        entry.append(u.mint)
+        if not ask or self.reader is None or now - self.last_read < (READ_WAIT_S if entry else READ_OPEN_S):
             return
         self.last_read = now
-        self.on_read(self.reader.read(ask))
+        self.on_read(self.reader.read(ask, entry))
 
     def on_read(self, r):
         t, asked = r["t"], set(r["asked"])
@@ -318,7 +343,7 @@ class Engine:
             q = r["prices"].get(u.mint)
             for l in u.legs():
                 if l.state == "wait" and t >= l.base + ENTRY_DELAY_S:
-                    self._wait(u, l, q, t)
+                    self._wait(u, l, r["entry"].get(u.mint), t)     # an entry read needs liquidity >= ENTRY_MIN_LIQ (27.2)
                 elif l.state == "open":
                     self._open(u, l, q, t)
 
@@ -337,10 +362,11 @@ class Engine:
 
     def _wait(self, u, l, q, t):
         e = self.eff(l.base, t)
-        if q and e <= ENTRY_WINDOW_S:
+        if q and q["liq"] >= ENTRY_MIN_LIQ and e <= ENTRY_WINDOW_S:
             fill = C.buy_fill(q["px"], q["liq"], SIZE)
             self.emit({"ev": "fill", "id": "%s:%s:fill" % (u.sig, l.name), "sig": u.sig, "leg": l.name, "t": t,
-                       "px": q["px"], "liq": q["liq"], "fill": fill, "src": q["src"]})
+                       "px": q["px"], "liq": q["liq"], "fill": fill, "src": q["src"], "dex": q.get("dex"),
+                       "pair": q.get("pair")})
             if l.name == "g1":                      # the control's delay is drawn (and logged) before its entry read
                 d = control_delay(u.sig)
                 self.emit({"ev": "ctl_draw", "id": u.sig + ":ctl:draw", "sig": u.sig, "d": d, "due": u.t_chain + d})
@@ -352,7 +378,8 @@ class Engine:
 
     def _close(self, u, l, t, why, net, q=None):
         self.emit({"ev": "close", "id": "%s:%s:close" % (u.sig, l.name), "sig": u.sig, "leg": l.name, "t": t, "why": why,
-                   "net": net, "px": q and q["px"], "liq": q and q["liq"], "src": q and q["src"]})
+                   "net": net, "px": q and q["px"], "liq": q and q["liq"], "src": q and q["src"],
+                   "dex": q and q.get("dex"), "pair": q and q.get("pair")})
 
     def _open(self, u, l, q, t):
         e = l.entry
@@ -467,6 +494,8 @@ def _report(eng, units, voided, q, extra):
               "g1_mean_without_per_coin_no_price_exits": statistics.mean(u.net("g1") for u in ex) if ex else None,
               "outage_graduations": sum(u.g1.state == "nofill" and u.g1.close["why"] == "outage"
                                         for u in eng.units.values()),
+              "no_price_graduations": sum(u.g1.state == "nofill" and u.g1.close["why"] == "no_price"
+                                          for u in eng.units.values()),
               "outages": eng.n_out})
     c["pass"] = all(c[k] for k in ("c1_mean_median_above_0", "c2_mean_without_best3_above_0", "c3_slices_3_of_4",
                                    "c4_gain_bound_above_0", "c5_voided_within_20pct"))

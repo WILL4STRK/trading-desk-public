@@ -1959,3 +1959,33 @@ seen restarts the count and is logged in docs/CHANGES.md.
    source of every read is logged (27.C); no number in 27 changes.
 
 Nothing else in section 27 changes.
+
+### 27.2 Amendment, 2026-12-03 (run 0 is void; before any run 1 start and before any run 1 data exists)
+
+1. **Run 0 is void, and the count restarts at zero.** The first start of the task "G1 step 1" (pinned at 38ae784) was
+   stopped after four G1 fills: three at liquidity **$39.23, $7.96 and $14.09** (each closed `dead_pool` at -100 % within 30
+   s of the next sample) and one at $9,950.87. A fill into a pool that holds a few dollars is not a trade the policy could
+   make. Run 0's folder is archived (`C:\Trading\research\g1s1-run0-void-2026-12-03`) and was read for this diagnosis only:
+   no look, no unit and no number from it counts, and run 1 starts its own folder, its own count and its own looks.
+2. **What the diagnosis found.** One DexScreener read on 2026-12-03 of the four mints listed **one pair each, every one
+   `pumpswap`**, with liquidity $4.28, $3.72, $16.59 and $9,338.31, created 57 to 68 s before the fills. So the low fills
+   were **not** a `pumpfun` bonding-curve pair on DexScreener (the fill rows did not log `dexId`, so that moment is not
+   proven). GeckoTerminal, for the same four mints, listed the **`pump-fun` curve pool as the top pool of two of them
+   (reserve $0)** and `pumpswap` pools with reserves $4.55 and $3.38 for the other two. Why three PumpSwap pools held a few
+   dollars right after a graduation is **not established here**.
+3. **(a) Curve pairs are never read.** In every read, entry or exit, for either leg, a DexScreener pair whose `dexId` is
+   `pumpfun` and a GeckoTerminal pool whose dex is `pump-fun` are ignored as if absent. A mint with only a curve pair has
+   no price from that source. GeckoTerminal's token read lists one top pool per token, so a curve top pool leaves no
+   GeckoTerminal price for that token.
+4. **(b) An entry read needs liquidity of at least $1,000** (the dead-pool line of 27.C). It applies to the G1 entry read and
+   to the control's entry read. A read below it is **not a price for an entry**: the leg keeps waiting inside its 120 s
+   window (27.A), reads continue, and GeckoTerminal is also asked for that mint at that read (27.A's order, DexScreener first,
+   then GeckoTerminal, now applies to the floor as well as to a missing price). At the end of the window the result is as in 27.A and 27.B: `no_price` (G1, never
+   a unit) or `cash` (the control, net 0 %). A read under the floor is still a price for the outage test (27.A): a thin pool
+   is not an outage. **Exits are unchanged**: an open leg whose liquidity falls under $1,000 is a dead pool at -100 % (27.C).
+5. **`dexId` and the pair address are logged on every fill and every close** (and for the source of every read, as before).
+6. **A stated selection.** Graduations whose pool holds under $1,000 for the whole entry window never produce a G1 unit, so
+   run 1 measures the policy on graduations with a tradable pool, not on all graduations. The number of such `no_price`
+   graduations is in every look (27.D) and in `status`; the control is drawn only from units that exist, so it carries the same selection.
+
+Nothing else in section 27 to 27.1 changes.

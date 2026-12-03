@@ -31,6 +31,7 @@ class Net:
         self.clock, self.dex, self.gk = clock, {}, {}
         self.dex_fail = self.gk_fail = False
         self.dex_calls, self.gk_calls, self.gk_sizes = [], [], []
+        self.extra, self.gk_dex = {}, {}       # mint -> extra DexScreener pairs; mint -> GeckoTerminal dex id of its pool
 
     def __call__(self, url):
         if "dexscreener" in url:
@@ -38,9 +39,13 @@ class Net:
             if self.dex_fail:
                 raise RuntimeError("HTTP 429")
             ms = url.rsplit("/", 1)[1].split(",")
-            return [{"baseToken": {"address": m}, "priceUsd": str(self.dex[m][0]),
-                     "liquidity": ({"usd": self.dex[m][1]} if self.dex[m][1] is not None else {})}
-                    for m in ms if m in self.dex]
+            out = [{"baseToken": {"address": m}, "priceUsd": str(self.dex[m][0]), "dexId": "pumpswap",
+                    "pairAddress": "pair_" + m[:6],
+                    "liquidity": ({"usd": self.dex[m][1]} if self.dex[m][1] is not None else {})}
+                   for m in ms if m in self.dex]
+            for m in ms:
+                out += self.extra.get(m, [])
+            return out
         self.gk_calls.append(self.clock.t)
         if self.gk_fail:
             raise RuntimeError("HTTP 429")
@@ -48,7 +53,9 @@ class Net:
         self.gk_sizes.append(len(ms))
         return {"data": [{"attributes": {"address": m, "price_usd": str(self.gk[m][0])},
                           "relationships": {"top_pools": {"data": [{"id": "p_" + m}]}}} for m in ms if m in self.gk],
-                "included": [{"id": "p_" + m, "type": "pool", "attributes": {"reserve_in_usd": str(self.gk[m][1])}}
+                "included": [{"id": "p_" + m, "type": "pool",
+                              "attributes": {"reserve_in_usd": str(self.gk[m][1]), "address": "gpool_" + m[:6]},
+                              "relationships": {"dex": {"data": {"id": self.gk_dex.get(m, "pumpswap"), "type": "dex"}}}}
                              for m in ms if m in self.gk]}
 
     def both(self, m, px, liq):
@@ -501,16 +508,118 @@ class Parsers(Base):
                           "relationships": {"top_pools": {"data": [{"id": "solana_5zpyutJu9ee6jFymDGoK7F6S5Kczqtc9FomP3ueKuyA9",
                                                                      "type": "pool"}]}}}],
                 "included": [{"id": "solana_5zpyutJu9ee6jFymDGoK7F6S5Kczqtc9FomP3ueKuyA9", "type": "pool",
-                              "attributes": {"reserve_in_usd": "217216.9352"}}]}
+                              "attributes": {"reserve_in_usd": "217216.9352",
+                                             "address": "5zpyutJu9ee6jFymDGoK7F6S5Kczqtc9FomP3ueKuyA9"},
+                              "relationships": {"dex": {"data": {"id": "raydium", "type": "dex"}}}}]}
         out, failed = S.gecko_prices([bonk], lambda url: live, S.C.Pacer(10, 60.0, self.clock, self.clock.sleep))
         self.assertFalse(failed)
-        self.assertEqual(out[bonk], {"px": 2.131689944e-06, "liq": 217216.9352, "src": "gecko"})
+        self.assertEqual(out[bonk], {"px": 2.131689944e-06, "liq": 217216.9352, "src": "gecko", "dex": "raydium",
+                                     "pair": "5zpyutJu9ee6jFymDGoK7F6S5Kczqtc9FomP3ueKuyA9"})
 
     def test_gecko_token_without_a_pool_reserve_is_no_price(self):
         live = {"data": [{"attributes": {"address": M1, "price_usd": "1.0"},
                           "relationships": {"top_pools": {"data": []}}}], "included": []}
         out, _ = S.gecko_prices([M1], lambda url: live, S.C.Pacer(10, 60.0, self.clock, self.clock.sleep))
         self.assertEqual(out, {})
+
+
+def curve(m, liq=50000, px=9.0):
+    return {"baseToken": {"address": m}, "priceUsd": str(px), "dexId": "pumpfun", "pairAddress": "curve_" + m[:6],
+            "liquidity": {"usd": liq}}
+
+
+class Run1Fixes(Base):
+    """27.2: curve pairs are never read; an entry read needs liquidity >= $1,000; dexId and pair are logged."""
+
+    def test_dexscreener_curve_pair_is_ignored_even_when_it_has_more_liquidity(self):
+        self.net.both(M1, 1.0, 8000)
+        self.net.extra[M1] = [curve(M1)]
+        out = S.Reader(self.net, self.clock, self.clock.sleep).read([M1])
+        q = out["prices"][M1]
+        self.assertEqual((q["px"], q["liq"], q["dex"], q["pair"]), (1.0, 8000, "pumpswap", "pair_" + M1[:6]))
+
+    def test_a_mint_with_only_a_curve_pair_has_no_dexscreener_price(self):
+        self.net.extra[M1] = [curve(M1)]
+        out = S.Reader(self.net, self.clock, self.clock.sleep).read([M1])
+        self.assertEqual(out["prices"], {})
+        self.assertTrue(self.net.gk_calls)                                  # the fallback is asked, as for any missing price
+
+    def test_geckoterminal_curve_pool_is_ignored(self):
+        self.net.gk[M1] = (1.0, 5000)
+        self.net.gk_dex[M1] = "pump-fun"
+        out = S.Reader(self.net, self.clock, self.clock.sleep).read([M1])
+        self.assertEqual(out["prices"], {})
+        self.net.gk_dex[M1] = "pumpswap"
+        q = S.Reader(self.net, self.clock, self.clock.sleep).read([M1])["prices"][M1]
+        self.assertEqual((q["src"], q["dex"], q["pair"]), ("gecko", "pumpswap", "gpool_" + M1[:6]))
+
+    def test_the_3_low_liquidity_fills_of_run_0_are_not_taken(self):
+        for i, (m, liq) in enumerate(((M1, 39.23), (M2, 7.96), (M3, 14.09)), 1):
+            self.net.both(m, 3e-8, liq)
+            grad(self.home, "s%d" % i, m, T0 - 5, T0)
+        self.run_for(130, 5)
+        for s in ("s1", "s2", "s3"):
+            self.assertEqual((self.unit(s).g1.state, self.unit(s).g1.close["why"]), ("nofill", "no_price"))
+        k = self.eng.counts()
+        self.assertEqual((k["g1_fills"], k["g1_no_price"]), (0, 3))
+        self.assertEqual(k["outages"], 0)                                   # priced, just too thin: not an outage
+
+    def test_the_leg_keeps_waiting_inside_the_window_and_fills_when_liquidity_arrives(self):
+        self.net.both(M1, 1.0, 500)
+        grad(self.home, "s1", M1, T0 - 5, T0)
+        self.run_for(50, 5)
+        self.assertEqual(self.unit().g1.state, "wait")
+        self.net.both(M1, 1.0, 12000)
+        self.run_for(30, 5)
+        self.assertEqual(self.unit().g1.state, "open")
+        self.assertEqual(self.unit().g1.entry["liq"], 12000)
+
+    def test_exactly_1000_counts_and_a_thin_dex_entry_falls_back_to_gecko(self):
+        self.net.both(M1, 1.0, 1000)
+        grad(self.home, "s1", M1, T0 - 5, T0)
+        self.net.dex[M2] = (1.0, 40)                                        # thin on DexScreener
+        self.net.gk[M2] = (1.0, 9000)                                       # fine on GeckoTerminal
+        grad(self.home, "s2", M2, T0 - 5, T0)
+        self.run_for(30, 5)
+        self.assertEqual(self.unit("s1").g1.entry["liq"], 1000)
+        e = self.unit("s2").g1.entry
+        self.assertEqual((e["src"], e["liq"]), ("gecko", 9000))
+
+    def test_a_control_with_only_a_thin_pool_is_cash(self):
+        self.net.both(M1, 1.0, 20000)
+        grad(self.home, "s1", M1, T0 - 5, T0)
+        self.run_for(3700, 10)
+        due = self.unit().ctl.base
+        self.net.both(M1, 1.0, 300)                                         # priced, but under the entry floor
+        self.run_for(due - self.clock.t + 150, 10)
+        self.assertEqual(self.unit().ctl.state, "cash")
+        self.assertEqual(self.unit().net("ctl"), 0.0)
+
+    def test_exits_are_unchanged_a_thin_pool_after_entry_is_a_dead_pool(self):
+        self.net.both(M1, 1.0, 20000)
+        grad(self.home, "s1", M1, T0 - 5, T0)
+        self.run_for(10)
+        self.net.both(M1, 1.0, 300)
+        self.run_for(40)
+        self.assertEqual((self.unit().g1.close["why"], self.unit().g1.close["net"]), ("dead_pool", -100.0))
+
+    def test_dex_and_pair_are_logged_on_every_fill_and_close(self):
+        self.net.both(M1, 1.0, 20000)
+        grad(self.home, "s1", M1, T0 - 5, T0)
+        self.run_for(10)
+        self.net.both(M1, 1.0, 9000)
+        self.run_for(40)
+        ev = {(r["ev"], r.get("leg")): r for r in self.events() if r["ev"] in ("fill", "close")}
+        for k in (("fill", "g1"), ("close", "g1")):
+            self.assertEqual((ev[k]["dex"], ev[k]["pair"]), ("pumpswap", "pair_" + M1[:6]))
+
+    def test_the_floor_does_not_make_an_outage(self):
+        for m in (M1, M2, M3):
+            self.net.both(m, 1.0, 20)
+        o = S.Reader(self.net, self.clock, self.clock.sleep).read([M1, M2, M3], entry=[M1, M2, M3])
+        self.assertFalse(o["outage"])
+        self.assertEqual(o["entry"], {})
+        self.assertEqual(len(o["prices"]), 3)
 
 
 class Status(Base):
