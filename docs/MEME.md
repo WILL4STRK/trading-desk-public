@@ -1812,15 +1812,24 @@ which is why step 0 mattered.
   read, so a missed one is not recovered).
 - **A price read** for a mint: one try of each source, in this order, at the same moment.
   1. **DexScreener** `/tokens/v1/solana/{mint}`, the pair with the most liquidity (up to 30 mints in one call).
-  2. **GeckoTerminal** (token by address, its largest pool by liquidity) only if DexScreener gave **no price or no
-     liquidity figure** for that mint in that read.
+  2. **GeckoTerminal**, its **multi-token endpoint** (up to **30 addresses per call**, each token's largest pool by
+     liquidity), only for the mints for which DexScreener gave **no price or no liquidity figure** in that read.
   A price with no liquidity figure, from either source, is **no price** (24.1 item 2): neither the fill nor the price
   impact can be priced. The source of every read is logged. Rate caps: **10 DexScreener and 10 GeckoTerminal calls a
-  minute** in all, batched; if a cap would be passed the read waits, it is never skipped silently, and a read delayed
+  minute** in all (a GeckoTerminal multi-token call counts as one call), batched; if a cap would be passed the read waits, it is never skipped silently, and a read delayed
   past the rules below counts as a missing read.
-- **Entry read.** The first price read made at least **3 s** after `t_det`. If there is **no price from either source in
-  any read in the 120 s after `t_det`: no fill**, logged `no_price`, counted per UTC hour. **No price means no fill**:
-  the coin is not entered later, and not replaced by another.
+- **Outage.** A read is an **outage read** if no price came back from either source for **every mint asked**, with at
+  least 3 distinct mints asked, or if a call to **both** sources failed (timeout, HTTP error or rate limit) whatever the
+  number of mints. An answer with no price for a mint, from a source that answered other mints or answered cleanly, is
+  a fact about that coin, not an outage. An **outage** runs from its first outage read to the first read that is not an
+  outage read. **During an outage nothing fires**: no exit, no dead-pool test and no `no_price` is decided, and the
+  clocks of the 120 s entry window, the 10-minute no-price run and the 2-minute time-limit grace stop. An outage of
+  **2 minutes or less** only pauses those clocks. An outage of **more than 2 minutes voids** every unit (27.B) with
+  either leg open or waiting for its entry read while it lasted (27.D). Every outage is logged (start, end, reads).
+- **Entry read.** The first price read made at least **3 s** after `t_det` that is not an outage read. If there is
+  **no price from either source in any read in the 120 s after `t_det`** (outage time not counted): **no fill**,
+  logged `no_price`, counted per UTC hour. **No price means no fill** for G1: the coin is not entered later, and not
+  replaced by another.
 
 ### 27.B The policy and its control (one position per graduation, $20 paper, both the same rules)
 
@@ -1828,11 +1837,15 @@ which is why step 0 mattered.
 - **Control `rand`:** the same graduation, entered at a random delay `d` after `t_chain`, drawn **uniformly from 10
   minutes to 4 hours** by a generator seeded with 27 and the transaction signature (so a restart redraws the same `d`,
   and `d` is written before the entry read is made). Its entry read is the first price read at least 3 s after
-  `t_chain + d`, with the same 120 s no-price rule. A control entry exists only for a graduation whose G1 entry filled.
-  The control has the same fill, costs, sampling and exits as G1 (below), measured from its own entry. It shows what
-  these coins return when entered at an arbitrary later time, not at the graduation.
-- **Unit.** A graduation whose G1 entry filled and whose control is **resolved** (closed, or logged `no_price`). Looks
-  count units, in the order of `t_chain`, once the unit's G1 position and control are both resolved.
+  `t_chain + d`, with the same 120 s window. A control exists only for a graduation whose G1 entry filled. The control
+  has the same fill, costs, sampling and exits as G1 (below), measured from its own entry. It shows what these coins
+  return when entered at an arbitrary later time, not at the graduation.
+- **Control with no price: cash.** If the control's entry read gets no price in its 120 s window (outage time not
+  counted), the control **holds cash: net 0 %**. It is not `no_price` and not excluded; it is logged `cash` and counted.
+  Every unit therefore has a control outcome. The count of cash controls is reported, with the look.
+- **Unit.** A graduation whose G1 entry filled and whose control is **resolved** (closed, or `cash`). Looks count units
+  in the order of `t_chain`, once the unit's G1 position and control are both resolved, **except voided units**
+  (27.D), which are counted, listed and left out of every look, and do not count toward the block sizes.
 
 ### 27.C Fill, cost and exits (section 19.B and 24.D, with these changes: no wallet to follow, a 60-minute clock)
 
@@ -1840,15 +1853,17 @@ which is why step 0 mattered.
   section 2) plus price impact (size over half the liquidity).
 - **Sampling.** Every open position (G1 and control) is read every **30 s**, batched, inside the caps above.
 - **Exits**, judged on each sample's price, the first that holds:
-  - **dead pool, -100 %:** liquidity under **$1,000**; or no price from either source for **10 minutes in a row**; or
-    no price at the time limit and for 2 minutes after it;
+  - **dead pool, -100 %:** liquidity under **$1,000**; or no price for **that coin** from either source for **10
+    minutes in a row** while other coins in the same reads do price (the per-coin rule); or no price for that coin at
+    the time limit and for 2 minutes after it. None of these fires during an outage (27.A);
   - **liquidity drop:** liquidity under **half** the entry read's liquidity: sold at that sample;
   - **time:** **60 minutes** after the entry: sold at the first sample at or after it. No stop and no target.
-- **A time exit with no price.** At the 60-minute mark a position with no price reads again every 30 s. The first read
-  with a price in the next **2 minutes** is the exit. If there is none, it is a **dead pool at -100 %**. A position is
-  never held longer, never carried at its last price, and never dropped from the count. This is a stated bias against
-  the policy on days an API fails; the count of such exits, by source outage, is reported, and the pass bar is also
-  shown without them (descriptive).
+- **A time exit with no price.** At the 60-minute mark a position with no price for its coin (other coins pricing)
+  reads again every 30 s. The first read with a price in the next **2 minutes** is the exit. If there is none, it is a
+  **dead pool at -100 %**. A position is never held longer, never carried at its last price, and never dropped from
+  the count. If the 60-minute mark falls in an **outage**, nothing fires: the grace clock stops until the outage ends,
+  and if the outage lasts more than 2 minutes the unit is voided (27.D). The count of per-coin no-price exits is
+  reported, and the pass bar is also shown without them (descriptive).
 - **Sell fill** = price x (1 - 0.0175 - value / (liquidity / 2)), floored at 0; value = $20 x price / entry price.
   **Net** = sell value / 20 - 1, in %.
 - **Mixed sources.** A position may be entered from one source and exited from the other. Each leg's source is
@@ -1856,25 +1871,35 @@ which is why step 0 mattered.
 
 ### 27.D Pass bar (section 5 and 19.D style), dev block then holdout
 
-**Blocks.** Units are ordered by `t_chain`. The **dev block** is the first **1,500** units. The **holdout** is units
-**1,501 to 3,000**. No number below changes after any look. Until the first look, any readout shows **counts only**
+**Blocks.** Units are ordered by `t_chain`; **voided units are not counted** (below). The **dev block** is the first
+**1,500** units. The **holdout** is units **1,501 to 3,000**. No number below changes after any look.
+
+**Voided units.** A unit is **voided, for both legs**, when an outage of **more than 2 minutes** (27.A) happened while
+either leg was open or waiting for its entry read. A voided unit is counted, listed (signature, mint, the outage) and
+excluded from every look; the block fills with the next units. A G1 graduation whose own entry window met an outage of
+more than 2 minutes has no fill; it is logged `outage` and counted, never a unit. **A look fails if voided units exceed
+20 %** of the units seen up to it (voided plus counted units whose `t_chain` is not after the look's last unit); the
+holdout is held to the same 20 % over its own units. Until the first look, any readout shows **counts only**
 (graduations, missed, fills, `no_price`, open and closed positions), never a price, a return or a gain.
 
 **Dev looks** at **500, 1,000 and 1,500** units (the first N); each writes `look-N.json` and refuses a second run.
-Alpha 0.05 one-sided, split 3 ways: **0.0167** a look. G1 passes a look if all hold:
-1. at least **80 %** of the look's units have a G1 fill **and** a control fill (the rest are `no_price` on the control);
-2. mean and median G1 net above 0;
-3. mean G1 net above 0 without its **best 3** units;
-4. G1 mean net positive in at least **3 of 4** equal slices of the look's `t_chain` range (a slice with no unit is not
+Alpha 0.05 one-sided, split 3 ways: **0.0167** a look. G1 passes a look if the voided share is within 20 % and all
+hold:
+1. mean and median G1 net above 0;
+2. mean G1 net above 0 without its **best 3** units;
+3. G1 mean net positive in at least **3 of 4** equal slices of the look's `t_chain` range (a slice with no unit is not
    positive);
-5. gain = G1 mean - control mean, over units with both fills: the **1.67th percentile** (0.05 / 3) of a bootstrap that
-   resamples **whole coins** (a G1 and a control outcome of one mint together), **10,000** resamples, seed 27, is above 0.
+4. gain = G1 mean - control mean, over **all** the look's units (a cash control counts as 0 %): the **1.67th
+   percentile** (0.05 / 3) of a bootstrap that resamples **whole coins** (a G1 and a control outcome of one mint
+   together), **10,000** resamples, seed 27, is above 0.
+
+Each `look-N.json` also reports the count of cash controls, of voided units and of `outage` graduations.
 
 No pass by the 1,500 look is a fail, and **the holdout is never opened**. A pass at any look earns the holdout; it
 does not stop the dev block, which still fills to 1,500.
 
-**Holdout.** Read **once**, when all of units 1,501 to 3,000 are resolved, after a dev pass. Same five checks on those
-units, with the gain bound at the **5th percentile** (alpha 0.05, one look), the same seed. **G1 passes only if a dev
+**Holdout.** Read **once**, when all of units 1,501 to 3,000 are resolved, after a dev pass. Same four checks and the same 20 % void rule on
+those units, with the gain bound at the **5th percentile** (alpha 0.05, one look), the same seed. **G1 passes only if a dev
 look passed and the holdout passes.** No second run, no new holdout, no changed number.
 
 A pass is a **lead only**: it changes no live rule, opens no real order and earns a separate pre-registration (a fresh
@@ -1902,7 +1927,12 @@ seen restarts the count and is logged in docs/CHANGES.md.
   reserve, not DexScreener's figure. The report shows how many fills came from each.
 - **The control is one choice.** A random delay of 10 minutes to 4 hours is not the only control; it was picked before
   any price was read. Beating it says nothing about beating P0 or any desk line.
-- **The 80 % pair rule** can fail a look on a poor GeckoTerminal day; that is a fail of that look, not a reason to
-  change it.
+- **Cash controls flatter the control.** A control that finds no price at its entry time (often a dead coin) scores 0 %,
+  not a loss, so the bar is harder for G1 than a -100 % would make it. The count is reported.
+- **Voiding and the 20 % rule.** A long API outage costs units, not results; a bad week can end the study by the 20 %
+  rule. Both are intended. A per-coin outage (a pool that vanishes while other coins price) is never voided: it is
+  -100 %.
+- **Outage test.** An outage is judged only from reads of at least 3 mints or from failed calls to both sources; a
+  quiet period with fewer than 3 open coins and clean empty answers is not an outage.
 - **Step 0's lag between chain and desk listing** is not an entry delay for G1; G1 enters on chain time.
 - **Section numbering.** Section 25 is reserved for C1b and section 26 is S1 (PR #73, a draft); this is 27.
