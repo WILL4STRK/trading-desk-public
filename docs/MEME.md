@@ -1981,3 +1981,70 @@ CU caps, the early window (400 + 100), 20 wallet histories a day, all rules of 2
 (`C:\Trading\research\scan\alchemy-dry2\dryrun\`), with the final code, as a **tool test only**, never candidates or results. It is
 reported with: calls and the 429 share (the user's aim is under 2 %; if it is higher, it is reported as higher), CU booked by type
 and phase, runners processed, done, dropped by kind (listed), failed once, and the CU the user reads on the dashboard for its window.
+
+### 26.1c Amendment, 2026-12-02 (after the second Alchemy dry run, before any scan candidate data exists): 429 handling, error log, page cap 150, readiness bar, exclusive key use
+
+**Why.** The second dry run (scan day 2026-11-30, a tool test, 0 candidates, never part of the series) kept the pace of 26.1b.A at
+1.5 requests/s and still saw 604 HTTP 429 in 6,430 attempts (9.4 %), against about 11 % in the first dry run. 4 of its 20 processed
+runners were `failed_once`, 5 were `dropped_history` (pool not reached in 60 pages), and the day used 232,800 of 400,000 CU. The
+code could not say what the 429s looked like (no timestamps, no headers), and it cannot say whether another process was using the
+same endpoint at the same time (the pumpgroups research runner uses `alchemy.url`; its usage file has no timestamps). So this
+amendment adds a logged, header-aware retry, a bigger page cap, a readiness bar that does not depend on the raw 429 share, and an
+exclusive-use check. No wallet, candidate or P&L from either dry run is used. This amendment changes only what it names; 26, 26.1 and
+26.1b hold otherwise, and the pace stays at 26.1b.A.
+
+**T26.1c.** The author time of the commit that adds this heading (read from git). The code changes, the tests, the third dry run and
+every scan output come after it.
+
+**26.1c.A 429 handling (replaces the retry waits of 26.1.B and 26.C).** A call answered with HTTP 429, or failing with a transport
+error or a server error (5xx), is retried **up to 3 times**. The wait before a retry is the server's `Retry-After` header if it is
+present and is a whole number of seconds (an HTTP-date form is ignored); otherwise **2 s, 4 s, then 8 s**. A `Retry-After` above 60 s is
+not waited for: the call counts as failed after that attempt. A failed attempt is not charged by Alchemy and is not booked in CU; only
+a successful call is. The pace of 26.1b.A (at most 1.5 requests/s, one process) is **unchanged**, and a 429 is still never a reason to
+raise it. A call still failing after its 3 retries is "persistently failed" as in 26.1b.C (`failed_once`, retried once on the next scan
+day, then `dropped_fail`); 3 persistently failed calls in a row still end the run (`provider_stop`).
+
+**26.1c.B Error log.** Every 429, server error and transport error, retried or not, is appended as one JSON line to
+**`errors.jsonl` in the scan's own folder** (`SCAN_HOME`, next to `scan.log`). Fields: UTC time to the millisecond, method name, attempt
+number (1 for the first try), kind (`http` or `transport`), HTTP status if any, the wait chosen, the phase (1, 2 or 3), and the
+response headers whose names are `Retry-After` or start with `X-RateLimit`, `RateLimit` or `X-Rate` (case ignored), as sent. It never
+holds the URL, the key, a request body or a response body; an error text goes through the same mask as the log. The file is written
+for dry runs and real runs, and the day's summary adds its line count by kind and status. It is a diagnostic, and no rule reads it.
+
+**26.1c.C Page cap 150 (replaces the 60 of 26.1b.B).** A pool is paged back at most **150** pages (1,000 signatures a page). The
+per-coin cap becomes `150 x cu_sig + 500 x cu_tx` = **26,000 CU** at the provisional figures (22,400 before). A pool not reached in
+150 pages is still excluded, counted `dropped_history` and listed, not retried. **Extra CU, worst case:** one pool that is paged all
+150 pages instead of 60 costs 90 more pages x 40 = **3,600 CU**; for the 20 runners of a day, **72,000 CU**, which is 18 % of the 400,000
+CU day cap. If all of that were spent, the day cap and the phase 2 cap (75 %, 300,000 CU) still bind, so the cost of a long pool can
+push later runners of the day into `skipped_cap`; they are counted, not hidden. For orientation only (a tool test, not a forecast): the
+second dry run booked 232,160 CU in phase 2, and its 5 pools that were not reached in 60 pages would have cost at most 5 x 3,600 =
+18,000 CU more, to about 250,000, under the phase 2 cap. Heavy pools beyond 150 pages are removed by this rule, by cost, a bias already
+stated in 26.F and 26.1.E.
+
+**26.1c.D Readiness bar for registering the daily task (replaces the informal "429 share under 2 %").** The scheduled task is registered
+only after a dry run with the code of this amendment, on a day the user names, in which (1) **`failed_once` is at most 1 of the 20
+processed coins** and (2) **there is no `provider_stop`**. The raw 429 share (429s over all attempts) is **reported, not gated**,
+with the error-log line counts of 26.1c.B. Meeting the bar says only that the tool ran within its limits on one day. It is not a
+result and says nothing about candidates. The registration still waits for the user's review; a dry run that misses the bar is
+reported as missed.
+
+**26.1c.E Exclusive use of the key.** The scan makes no call unless it holds **`C:\Trading\research\alchemy.lock`**, a small file
+created atomically (create-new) that holds the process id, the process start time (UTC) and the name of the user of the key. At start
+(real runs and dry runs alike) the scan: (1) tries to create the file; (2) if it exists, reads it and checks whether that process id
+is alive **with the same start time**: if so, the scan **makes no call, writes `alchemy_busy` to its log and summary, and exits**;
+if not (the process is gone or the id was reused), the lock is stale, is replaced, and the replacement is logged; (3) removes the file
+when it ends, also on an error exit. The scan's own `scan.lock` (one scan at a time) stays. **Limit, stated now:** the lock works only
+if every other user of `alchemy.url` takes and checks the same file; the scan cannot see a process that does not. Making the pumpgroups
+runner (or any other user) honour it is the user's to arrange and is outside this code. The lock lives in `C:\Trading\research\`, not
+in `C:\Trading\secrets\`. The CU the user reads on the dashboard for the window of a dry run stays the cross-check against calls made
+by anything else.
+
+**26.1c.F Unchanged.** At most 20 runners a day in SHA-256(mint) order; the day cap (0.4 x M / 30), the phase 2 share (75 %), the early
+window (400 + 100), 20 wallet histories a day, the pace of 26.1b.A, the retry-once-next-day rule of 26.1b.C, all rules of 26.A and the
+outputs of 26.D. `cu.json` stays as verified; a real run still refuses to start unless all four figures are verified.
+
+**26.1c.G Third dry run.** After the user's review of this section and the code, one hand dry run at a time **the user gives**, into
+its own folder, as a **tool test only**, never candidates or results. It is reported with: calls and the 429 share, the `errors.jsonl`
+counts, CU booked by type and phase against the day cap, runners processed, done, dropped by kind (listed), `failed_once`, wall time,
+whether the readiness bar of 26.1c.D is met, whether `alchemy_busy` or a stale lock was seen, and the CU the user reads on the dashboard
+for its window.
