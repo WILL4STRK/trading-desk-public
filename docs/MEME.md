@@ -1989,3 +1989,55 @@ Nothing else in section 27 changes.
    graduations is in every look (27.D) and in `status`; the control is drawn only from units that exist, so it carries the same selection.
 
 Nothing else in section 27 to 27.1 changes.
+
+### 27.3 G1 retired 2026-12-05 (owner decision, after the 500 look; docs only)
+
+**The 500 look failed.** The first dev look (27.D) ran once on 2026-12-05 at 17:14:37Z. It used the readout's own ready
+check (`step1.py look 500`, run 1 pinned at 7915c9e), which found 859 units resolved and no earlier unit still open. Its
+file is `C:\Trading\research\g1s1\look-500.json`, and these are its figures, copied as written (net %, $20 paper, cost
+included):
+
+| Item | look-500.json |
+|---|---|
+| Units (`n`) | 500 |
+| Voided units / share | 0 / 0.0 % (bar: at most 20 %) |
+| G1 mean / median | -23.36 / -77.14 |
+| Control mean | -12.69 |
+| G1 mean without best 3 | -30.90 |
+| Slice means (4 `t_chain` slices) | -24.42, -41.54, -11.13, -4.99 (0 of 4 positive) |
+| Gain bound, 1.67th percentile (q = 0.0167, 10,000 whole-coin resamples, seed 27) | -24.09 |
+| Cash controls | 5 |
+| Per-coin no-price exits | 0 |
+| Outages / `outage` graduations | 0 / 0 |
+| `no_price` graduations (whole run up to the look) | 687 |
+
+| Check (27.D) | Result |
+|---|---|
+| 1. mean and median G1 net above 0 | fail |
+| 2. mean G1 net above 0 without its best 3 | fail |
+| 3. at least 3 of 4 slices positive | fail (0 of 4) |
+| 4. gain bound above 0 | fail |
+| Voided share within 20 % | pass |
+| **Look 500** | **fail** |
+
+**No early-stop rule existed.** Section 27 has no rule for stopping after a failed dev look. Under 27.D alone, the dev
+block would have run on to the 1,000 and 1,500 looks.
+
+**Retired by the owner on the principle of section 23.** Section 23 retires a line when the upper bound of its mean,
+resampling whole coins, is below 0. The owner judged that this holds for G1 with a wide margin: G1 lost on average
+(-23.36 %), lost more than its random-entry control (-12.69 %), and lost in every slice. The look reports the
+1.67th-percentile (lower) bound of the gain over the control, -24.09, not an upper bound of G1's mean; no upper bound
+was computed for this decision. This is a decision made after seeing a result. It is not
+a rule written before the data, and it is recorded here as that.
+
+**What follows.**
+- The 1,000 and 1,500 looks **never run**. The **holdout** (units 1,501 to 3,000) **is never opened**, and no later
+  section may open it for G1 or a variant of it.
+- After this section is merged, the owner's steps are: disable the task "G1 step 1"
+  (`Disable-ScheduledTask 'G1 step 1'`), stop its process, and archive `C:\Trading\research\g1s1\` as it is (renamed or
+  copied, never edited). **Nothing is deleted**, and `events.jsonl`, `reads.jsonl`, `grads.jsonl`, `state.json` and
+  `look-500.json` stay as written.
+- No number in section 27 to 27.2 changes. The code in `research/g1/` stays and is not run again for this study.
+  G1 never changed a live rule or opened a real order.
+
+Nothing else in section 27 to 27.2 changes.
