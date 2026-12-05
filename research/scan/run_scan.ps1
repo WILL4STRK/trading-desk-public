@@ -17,6 +17,17 @@ try {
     Set-Location $repo
     $env:PYTHONUTF8 = '1'
     $head = (& git -C $repo rev-parse --short HEAD)
-    $out = & py -3.13 -X utf8 research\scan\scan.py run 2>&1 | Out-String
-    Say ("at {0}: exit {1} {2}" -f $head, $LASTEXITCODE, (($out -replace '\s+', ' ').Trim()))
+    $now = (Get-Date).ToUniversalTime()
+    $stopBy = $now.ToString('yyyy-MM-dd') + 'T13:45:00Z'   # no call after 13:45Z (MEME 26.1d.D), before the 14:00Z trading window
+    $retryAt = [DateTime]::SpecifyKind($now.Date.AddHours(7).AddMinutes(15), 'Utc')
+    foreach ($try in 1, 2) {
+        $out = & py -3.13 -X utf8 research\scan\scan.py run --stop-by $stopBy 2>&1 | Out-String
+        $code = $LASTEXITCODE
+        Say ("at {0}: try {1}, stop-by {2}: exit {3} {4}" -f $head, $try, $stopBy, $code, (($out -replace '\s+', ' ').Trim()))
+        if ($code -ne 3) { break }                          # 3 = alchemy_busy: another user holds alchemy.lock, no call was made
+        if ($try -eq 2) { Say "alchemy_busy again at the retry: giving up for the day"; break }
+        $wait = ($retryAt - (Get-Date).ToUniversalTime()).TotalSeconds
+        Say ("alchemy_busy: one retry at {0:yyyy-MM-dd HH:mm:ss}Z" -f $retryAt)
+        if ($wait -gt 0) { Start-Sleep -Seconds ([int][Math]::Ceiling($wait)) }
+    }
 } finally { $mutex.ReleaseMutex() }

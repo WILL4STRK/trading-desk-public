@@ -886,6 +886,15 @@ class Misc(Temp):
         txt = (Path(S.__file__).parent / "register_scan.ps1").read_text(encoding="utf-8")
         self.assertIn("06:15", txt)
         self.assertIn("S4U", txt)
+        self.assertIn("-ExecutionTimeLimit (New-TimeSpan -Hours 7 -Minutes 45)", txt)
+
+    def test_run_script_stops_by_1345_and_retries_busy_once_at_0715(self):
+        txt = (Path(S.__file__).parent / "run_scan.ps1").read_text(encoding="utf-8")
+        self.assertIn("'T13:45:00Z'", txt)
+        self.assertIn("run --stop-by $stopBy", txt)
+        self.assertIn("AddHours(7).AddMinutes(15)", txt)
+        self.assertIn("foreach ($try in 1, 2)", txt)
+        self.assertIn("giving up for the day", txt)
         self.assertNotIn("Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null\nStart-ScheduledTask", txt)
 
 
