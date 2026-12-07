@@ -267,16 +267,6 @@ class ReviewRegressions(AutoBase):
 class ReviewApply(DeskCase):
     desk = NewsApply.desk
 
-    def test_market_closed_after_assessment_does_not_apply_or_acknowledge(self):
-        d = self.desk([call("NVDA", "buy")])
-        d.clock.return_value = {"open": False}
-        with mock.patch.object(BN, "acknowledge") as ack:
-            result = d.breaking_news()
-        self.assertEqual(result["calls"], [])
-        self.assertIn("market closed", result["errors"][-1])
-        ack.assert_not_called()
-        self.assertNotIn("NVDA", S.load()["watchlist"])
-
     def test_success_is_acknowledged_after_the_watchlist_changes(self):
         d = self.desk([call("NVDA", "buy")])
 

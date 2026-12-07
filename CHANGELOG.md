@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The watchlist agent and breaking news use NVIDIA-hosted models instead of Claude: four at once, majority vote, at least
+  two answers. The key is read from `C:\Trading\secrets\nvidia.key`. The review keeps Claude's past days apart.
+
+- 23-hour trading day (Nasdaq and NYSE Arca, from 2026-12-06): breaking news now runs day and night, weekends too. Its calls outside regular hours carry to the next regular session and survive the 9:00 AM
+  watchlist research. Night phone alerts are silent. The clock line names the session. Entries, fills and the flat-by
+  time are unchanged.
+
 - G1 step 1 run 0 is void (docs/MEME.md 27.2): three of four fills were into pools holding $8 to $39. `step1.py` now
   ignores bonding-curve pairs (DexScreener `pumpfun`, GeckoTerminal `pump-fun`), treats an entry read under $1,000
   liquidity as no price (the leg keeps waiting inside its 120 s window), and logs `dex` and `pair` on every fill and

@@ -50,7 +50,7 @@ class Comparison(DeskCase):
         days = [{"date": "2026-11-18", "formula": [{"symbol": "A"}, {"symbol": "B"}], "claude": [{"symbol": "A"}],
                  "results": {"A": {"long": hit, "short": none}, "B": {"long": none, "short": none}}},
                 {"date": "2026-11-17", "formula": [{"symbol": "A"}], "claude": None, "results": {"A": {"long": hit}}}]
-        c = R.watchlist_comparison(days)
+        c = R.watchlist_comparison(days, "claude")
         self.assertEqual(c["days"], 1)                                   # the day without Claude's list is left out
         self.assertEqual((c["formula long"]["name_days"], c["formula long"]["r_per_name_day"]), (2, 1.0))
         self.assertEqual((c["claude long"]["r_per_fill"], c["formula long"]["targets"]), (2.0, 1))
@@ -59,20 +59,20 @@ class Comparison(DeskCase):
     def test_the_morning_lists_are_kept_and_replayed_after_the_close(self):
         d = Desk(Journal(), Demo())
         d.src.demo = False
-        fake = {"picks": [{"symbol": "B", "atr_pct": 5.0}], "formula_picks": [{"symbol": "A"}], "claude_picks": [{"symbol": "B"}],
-                "core": ["X"], "watchlist": ["X", "B"], "errors": [], "by": "claude", "summary": ""}
+        fake = {"picks": [{"symbol": "B", "atr_pct": 5.0}], "formula_picks": [{"symbol": "A"}], "agent_picks": [{"symbol": "B"}],
+                "core": ["X"], "watchlist": ["X", "B"], "errors": [], "by": "nvidia", "summary": ""}
         with mock.patch("desk.agent.research", return_value=fake), mock.patch.object(d, "spendable", return_value=500):
             d.research_watchlist()
         date = d.src.now()[:10]
         kept = d.j.get("watchlist_comparison:" + date)
-        self.assertEqual((kept["formula"][0]["symbol"], kept["claude"][0]["symbol"]), ("A", "B"))
+        self.assertEqual((kept["formula"][0]["symbol"], kept["nvidia"][0]["symbol"]), ("A", "B"))
         self.assertEqual(set(kept["rules"]), set(COMPARE_RULES))
         bars = [dict(b, date=date) for b in day([(10.3, 10.6, 10.3, 10.5)] + [(10.5, 10.6, 10.4, 10.5)] * 74)]
         with mock.patch("desk.charts.fetch", return_value={"bars": bars}), mock.patch("desk.engine.COMPARE_PAUSE", 0):
             self.assertEqual(d.compare_watchlists(date), 2)
             self.assertEqual(d.compare_watchlists(date), 0)              # done: not read again
         self.assertIn("long", d.j.get("watchlist_results:" + date)["A"])
-        self.assertIn("FORMULA AGAINST CLAUDE", d.review()["text"])
+        self.assertIn("FORMULA AGAINST NVIDIA", d.review()["text"])
 
 
 class Calibration(DeskCase):

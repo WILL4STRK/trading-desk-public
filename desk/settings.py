@@ -47,9 +47,9 @@ DEFAULTS = {
     "core_watchlist": ["F", "SOFI", "PLTR", "AAL", "T", "INTC", "PFE", "BAC", "SNAP", "RIVN",
                        "HOOD", "UBER", "AMD", "NIO", "CCL", "KO", "CSCO", "VZ", "GM",
                        "DAL", "PYPL", "DKNG", "MARA", "SMCI", "NVDA", "AAPL", "TSLA", "AMZN", "MU"],
-    "watchlist_agent": True,         # Claude (claude -p, your plan) picks the movers from the candidates and headlines (desk/agent.py)
+    "watchlist_agent": True,         # NVIDIA-hosted models pick the movers from the candidates and headlines (desk/agent.py)
     "auto_watchlist_movers": 15,     # how many high-fluctuation movers join the core list each day
-    "breaking_news": True,           # market hours: act on news that can move a stock or the market hard (desk/breaking.py)
+    "breaking_news": True,           # day and night: act on news that can move a stock or the market hard (desk/breaking.py)
     "breaking_news_minutes": 10,     # how often it reads the new headlines
     "watchlist": ["F", "SOFI", "PLTR", "AAL", "T", "INTC", "PFE", "BAC", "SNAP", "RIVN",
                   "HOOD", "UBER", "AMD", "NIO", "CCL", "KO", "CSCO", "VZ", "GM",

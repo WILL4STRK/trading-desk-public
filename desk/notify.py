@@ -160,12 +160,15 @@ def send_signal(sig, st, mode, demo):
         return None
 
 
-def send_news(call, did, st, mode, demo):
-    """Pushes one breaking-news call in the background. Never raises. Returns the thread, or None."""
+def send_news(call, did, st, mode, demo, quiet=False):
+    """Pushes one breaking-news call in the background, without sound when quiet. Never raises. Returns the thread, or None."""
     try:
         if demo or not st.get("ntfy_topic"):
             return None
-        t = threading.Thread(target=_post_quietly, args=(dict(st), news_message(call, did, mode)), daemon=True)
+        body = news_message(call, did, mode)
+        if quiet:
+            body["priority"] = 2
+        t = threading.Thread(target=_post_quietly, args=(dict(st), body), daemon=True)
         t.start()
         return t
     except Exception as e:

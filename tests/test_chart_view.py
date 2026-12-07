@@ -1,11 +1,7 @@
-"""The Desk tab's chart (/api/chart), its paper Buy button and the claude lookup. Demo data, no network."""
-import os
-import stat
-import tempfile
-import unittest
+"""The Desk tab's chart (/api/chart), its paper Buy button. Demo data, no network."""
 from unittest import mock
 
-from desk import agent, charts
+from desk import charts
 from desk.engine import DeskError
 from tests.test_desk import DemoCase
 
@@ -57,16 +53,3 @@ class PaperBuy(DemoCase):
             self.desk().paper_buy("TS LA; rm")
 
 
-class FindClaude(DemoCase):
-    @unittest.skipIf(os.name == "nt", "POSIX-only fixture: on Windows expanduser('~') reads USERPROFILE, not HOME, "
-                                      "and shutil.which needs an extension (.exe/.cmd), so an extensionless 'claude' is never found")
-    def test_finds_claude_in_local_bin_when_path_is_bare(self):
-        home = tempfile.mkdtemp()
-        os.makedirs(os.path.join(home, ".local", "bin"))
-        exe = os.path.join(home, ".local", "bin", "claude")
-        with open(exe, "w") as f:
-            f.write("#!/bin/sh\n")
-        os.chmod(exe, os.stat(exe).st_mode | stat.S_IXUSR)
-        env = {"HOME": home, "PATH": "/nonexistent"}
-        with mock.patch.dict(os.environ, env, clear=True):
-            self.assertEqual(agent.find_claude(), exe)

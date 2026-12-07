@@ -2,7 +2,7 @@
 python3 -m desk --demo     the same desk on saved data from 2026-10-19 (no network)
 python3 -m desk --account growth --tickers "TSLA NVDA AMD"
                            an extra paper account with its own cash, journal and tickers
-python3 -m desk agent      Claude picks today's watchlist movers and says why (--apply writes them)
+python3 -m desk agent      NVIDIA models pick today's watchlist movers and say why (--apply writes them)
 """
 import argparse
 import json
@@ -94,7 +94,7 @@ def main(argv=None):
 
 def run_agent(desk, apply):
     """Prints the agent's picks with reasons; writes them only with --apply."""
-    print("Researching today's movers (screeners, daily ranges, headlines, then Claude)...")
+    print("Researching today's movers (screeners, daily ranges, headlines, then the NVIDIA models)...")
     r = desk.research_watchlist(force=True, apply=apply)
     print("Picked by %s. Core tickers: %s" % (r["by"], " ".join(r["core"])))
     if r.get("summary"):

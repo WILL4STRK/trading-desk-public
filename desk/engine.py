@@ -33,6 +33,7 @@ from . import stamp
 from . import watchlist as W
 from .journal import Journal, JournalError
 from .paths import FIXTURES, account_name, data_dir
+from .source import entry_day, session
 
 MAX_EVALS_PER_SCAN = 8
 COMPARE_RULES = ("or_minutes", "stop_rule", "target_r", "chase_r", "min_volume_x", "min_stop_pct",
@@ -171,7 +172,7 @@ class Desk:
 
     def research_watchlist(self, force=False, apply=True):
         """9:00 AM New York: today's watchlist = your core list + the day's movers. With the watchlist
-        agent on, Claude picks them from the formula's candidates and their headlines (desk/agent.py);
+        agents on, NVIDIA-hosted models pick them from the formula's candidates and their headlines (desk/agent.py);
         otherwise the formula picks (desk/watchlist.py). Live data only. If every screener failed,
         yesterday's list stays. force: run even with the daily research off (python3 -m desk agent)."""
         st, now = S.load(), self.src.now()
@@ -192,17 +193,19 @@ class Desk:
         key = "watchlist_comparison:" + now[:10]       # the morning's two lists, replayed after the close
         if self.j.get(key) is None:
             self.j.put(key, {"date": now[:10], "at": now, "by": r["by"], "errors": r["errors"],
-                             "formula": r.get("formula_picks", r["picks"]), "claude": r.get("claude_picks"),
+                             "formula": r.get("formula_picks", r["picks"]), "nvidia": r.get("agent_picks"),
                              "rules": {k: st[k] for k in COMPARE_RULES}})
         if not kept:
             with self.lock:                 # additions, removals and news avoids made during research stay
                 avoid = set(self.news_avoid(now))
+                # stocks the night's news added stay, unless you took them off since
+                news = [x for x in self.j.get("news_watch:" + self.entry_day(now)) or [] if x in before]
                 current = S.update(lambda cur: {"watchlist": [x for x in dict.fromkeys(
-                    r["watchlist"] + [x for x in cur["watchlist"] if x not in before])
+                    r["watchlist"] + news + [x for x in cur["watchlist"] if x not in before])
                     if x not in avoid and not (x in before and x not in cur["watchlist"])]})
                 out["watchlist"] = current["watchlist"]
         self.j.put("watchlist_research", out)
-        who = "Claude picked" if r["by"] == "claude" else "The formula picked"
+        who = "The NVIDIA models picked" if r["by"] == "nvidia" else "The formula picked"
         msg = ("Watchlist research failed, so yesterday's list stays: %s" % "; ".join(r["errors"][:2]) if kept else
                "Watchlist research: %d core tickers and %d proposed movers. %s %s." % (
                    len(r["core"]), len(r["picks"]), who,
@@ -210,14 +213,18 @@ class Desk:
         self.j.add_event("watchlist", msg, now, key="watchlist-%s" % now[:10])
         return out
 
+    def entry_day(self, now):
+        return entry_day(self.clock(now), now)
+
     def news_avoid(self, now=None):
-        """Today's tickers breaking news said to avoid: no new entry in them today (scan and auto paper)."""
-        return self.j.get("news_avoid:" + (now or self.src.now())[:10]) or []
+        """Tickers breaking news said to avoid: no new entry in them today, or in the next regular session
+        when the news came after the close (scan and auto paper)."""
+        return self.j.get("news_avoid:" + self.entry_day(now or self.src.now())) or []
 
     def breaking_news(self):
-        """Market hours, every few minutes: acts on news that can move a stock or the market hard today
-        (desk/breaking.py). Buy or short adds the stock to today's watchlist, so the next scan grades it with
-        your usual rules; exit closes auto paper's trade and alerts you for yours; avoid drops it from today's
+        """Day and night, every few minutes: acts on news that can move a stock or the market
+        hard (desk/breaking.py). Outside regular hours the calls count for the next regular session.
+        Buy or short adds the stock to today's watchlist, so the next scan grades it with your usual rules; exit closes auto paper's trade and alerts you for yours; avoid drops it from today's
         list and blocks new entries in it today. Never trades live money. Live data only.
         Returns {calls, heavy, errors, added} or None when off."""
         st, now = S.load(), self.src.now()
@@ -225,16 +232,15 @@ class Desk:
             return None
         held = {t["symbol"]: t.get("side") or "long" for t in self.j.open_trades()}
         wd = data_dir() / "news-watch"
-        r = BN.check(st, st["watchlist"], held, wd)            # slow (feeds, Claude): outside the lock
+        r = BN.check(st, st["watchlist"], held, wd)            # slow (feeds, models): outside the lock
         added = []
         with self.lock:
             st2, now2 = S.load(), self.src.now()
             stale = ("breaking news was turned off" if not st2["breaking_news"] else
                      "the mode changed" if st2["mode"] != st["mode"] else
-                     "the day changed" if now2[:10] != now[:10] else
-                     "the market closed" if r["calls"] and not self.clock(now2).get("open") else None)
+                     "the day changed" if self.entry_day(now2) != self.entry_day(now) else None)
             if stale:                                       # nothing acted on; the stories come back next time
-                return dict(r, calls=[], added=[], errors=r["errors"] + ["%s while Claude was reading" % stale])
+                return dict(r, calls=[], added=[], errors=r["errors"] + ["%s while the models were reading" % stale])
             for c in r["calls"]:
                 added += self._news_call(c, now2)
             BN.acknowledge(wd, r.get("ack_ids") or [])
@@ -246,14 +252,16 @@ class Desk:
     def _news_call(self, c, now):
         """Applies one breaking-news call (under self.lock). Returns the tickers it added to the watchlist."""
         sym, act = c["symbol"], c["action"]
-        key = "news-%s-%s-%s-%s" % (now[:10], sym, act, c.get("item_id") or "")
+        clock, day = self.clock(now), self.entry_day(now)
+        key = "news-%s-%s-%s-%s" % (day, sym, act, c.get("item_id") or "")
         if self.j.has_event(key):                           # once per story, stock and action
             return []
-        head = "Breaking news on %s: %s (%s). Claude says %s: %s" % (sym, c["title"], c["source"], act, c["why"])
+        head = "Breaking news on %s: %s (%s). The NVIDIA models say %s: %s" % (sym, c["title"], c["source"], act, c["why"])
         st, added = S.load(), []
         if act in ("buy", "short") and (sym in st["blocked"] or sym in self.news_avoid(now)):
             did = "It is on your blocked list or today's avoid list, so nothing was done."
         elif act in ("buy", "short"):
+            self.j.put("news_watch:" + day, sorted(set(self.j.get("news_watch:" + day) or []) | {sym}))
             if sym not in st["watchlist"]:
                 S.update(lambda cur: {"watchlist": list(dict.fromkeys(cur["watchlist"] + [sym]))})
                 added.append(sym)
@@ -268,15 +276,16 @@ class Desk:
                                        "Close your trade at your broker, then record the exit here." if mine else "") if x) \
                 or "Nothing is open in it any more."
         else:                                               # avoid
-            day = "news_avoid:" + now[:10]
-            self.j.put(day, sorted(set(self.j.get(day) or []) | {sym}))
+            self.j.put("news_avoid:" + day, sorted(set(self.j.get("news_avoid:" + day) or []) | {sym}))
             S.update(lambda cur: {"watchlist": [x for x in cur["watchlist"] if x != sym]})
             if st["mode"] == "paper":
                 self.auto.news_exit(sym, "breaking news: avoid", close_open=False)
             did = ("Dropped from today's watchlist and no new entry in it today "
                    "(it comes back with tomorrow's research if it is a core ticker).")
+        if not clock.get("open"):
+            did += " The desk trades regular hours only, so this counts for the %s session." % day
         if self.j.add_event("news", "%s %s" % (head, did), now, sym, key=key):
-            notify.send_news(c, did, st, st["mode"], self.src.demo)
+            notify.send_news(c, did, st, st["mode"], self.src.demo, quiet=not "04:00" <= now[11:16] < "21:00")
         return added
 
     def _universe_due(self, st, now):
@@ -557,7 +566,7 @@ class Desk:
                 self.compare_watchlists(date)
 
     def compare_watchlists(self, date, got=None):
-        """After the close: the morning's formula picks and Claude picks, each replayed long and short with the
+        """After the close: the morning's formula picks and agent picks, each replayed long and short with the
         same saved rules (outcome.watchlist_replay), stored as watchlist_results:<date>. Shadow only: no signal,
         fill or order. A symbol whose candles are missing or stop before the flat-by time is tried again on a
         later pass, COMPARE_TRIES passes at most (watchlist_retry:<date>), then kept as given up ("final").
@@ -572,7 +581,7 @@ class Desk:
             return isinstance(v, dict) and (v.get("final") or ("error" not in v and all(
                 isinstance(v.get(side), dict) and v[side].get("result") not in (None, outcome.NO_DATA, outcome.OPEN)
                 for side in ("long", "short"))))
-        todo = sorted(s for s in {p["symbol"] for g in ("formula", "claude") for p in (cmp_.get(g) or [])}
+        todo = sorted(s for s in {p["symbol"] for g in ("formula", "claude", "nvidia") for p in (cmp_.get(g) or [])}
                       if not finished(res.get(s)))
         if not todo:
             return 0
@@ -967,6 +976,7 @@ class Desk:
                                      if p.get("cost", 0) > settled else None)
         out = {
             "now": now, "demo": self.src.demo, "mode": st["mode"], "clock": self.clock(now),
+            "session": session(self.clock(now), now),
             "halt": halt,
             "account": {"equity": equity, "cash": self.j.cash(), "settled_cash": self.j.settled_cash(today),
                         "unsettled": self.j.unsettled(today), "spendable": self.spendable(st, now),
@@ -996,9 +1006,9 @@ class Desk:
                          outcomes=j.outcomes(), scans=j.scans(limit=100000))
         summ["decisions"] = decide.counts(j.decisions(limit=100000))
         res = j.get_prefix("watchlist_results:")
-        summ["watchlists"] = R.watchlist_comparison(
-            [dict(c, results=res.get("watchlist_results:" + c["date"]) or {})
-             for c in j.get_prefix("watchlist_comparison:").values()])
+        days = [dict(c, results=res.get("watchlist_results:" + c["date"]) or {})
+                for c in j.get_prefix("watchlist_comparison:").values()]
+        summ["watchlists"] = {who: R.watchlist_comparison(days, who) for who in ("nvidia", "claude")}
         try:
             from . import meme
             summ["meme"] = meme.view()

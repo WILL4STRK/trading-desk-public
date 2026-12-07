@@ -1,6 +1,6 @@
 """The background loop: a scan after every 5-minute bar closes, a check on open
-trades every minute, a look at breaking news every few minutes while the market
-is open, the watchlist research and pre-market scan once a day at 9:00 AM."""
+trades every minute, a look at breaking news every few minutes day
+and night, the watchlist research and pre-market scan once a day at 9:00 AM."""
 import threading
 import time
 import traceback
@@ -22,7 +22,7 @@ class Scheduler(threading.Thread):
         self.premarket_day = None
         self.last_paper = 0.0
         self.last_news = 0.0
-        self.news_worker = None          # breaking news runs here, so a slow Claude call never holds up a scan
+        self.news_worker = None          # breaking news runs here, so a slow model call never holds up a scan
         self.last_meme = 0.0
         self.wake = threading.Event()
 
@@ -42,8 +42,6 @@ class Scheduler(threading.Thread):
 
     def _news(self, now):
         """One breaking-news look. A stock it adds to the watchlist is scanned at once."""
-        if not self._safe("market clock", lambda: self.desk.clock(now).get("open")):
-            return
         b = self._safe("breaking news", self.desk.breaking_news)
         if b and (b["calls"] or b["errors"]):
             self.log("%s breaking news: %s" % (now, "; ".join(

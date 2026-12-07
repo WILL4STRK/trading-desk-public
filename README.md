@@ -172,20 +172,24 @@ dropped; it never stops a scan. Weak and blocked signals are not pushed.
 ## Daily watchlist, graph and extra paper accounts
 
 - **Watchlist agent**: `python3 -m desk agent` is a dry run; add `--apply` to write the watchlist.
-  Settings > **Watchlist agent**: on, Claude picks at 9:00 AM New York; off, the formula picks.
-  Uses the signed-in `claude` command on your Claude plan, with Haiku, no tools and no MCP.
-  Claude can only pick from the screener candidates; if Claude fails, it falls back to the formula.
-- **Breaking news**: while the market is open, every 10 minutes (Settings > **Breaking news**),
+  Settings > **Watchlist agent**: on, NVIDIA-hosted models pick at 9:00 AM New York; off, the formula picks.
+  Four models (`MODELS` in desk/agent.py) are asked at once, with the key in `C:\Trading\secrets\nvidia.key`;
+  a pick needs more than half of those that answered. They can only pick from the screener candidates;
+  if fewer than two answer, it falls back to the formula.
+- **Breaking news**: day and night, weekends too, every 10 minutes (Settings > **Breaking news**),
   the desk reads new headlines for the watchlist, open trades, SPY and QQQ. Only heavy ones
-  (earnings, deals, halts, FDA, lawsuits, macro) go to Claude, which rates the impact and picks
+  (earnings, deals, halts, FDA, lawsuits, macro) go to the NVIDIA models, which rate the impact and vote for
   buy, short, exit, avoid or nothing. On high impact: buy or short adds the stock to today's
   watchlist (the next scan still applies every rule), exit closes auto paper's trade and tells
   you to close yours, avoid drops it from today's list. Each call is pushed to your phone with
-  the article. It never trades live money.
-- **Formula against Claude**: each morning the desk keeps both lists, the formula's top movers
-  and Claude's picks, with that morning's rules. After the close it replays every pick long and
+  the article (silently from 9 PM to 4 AM). It never trades live money. News after the close counts
+  for the next regular session: entries stay 9:45 AM to 3:30 PM, because the opening-range rules and
+  odds are built on regular hours, the free feed has no 9 PM to 4 AM candles, and the night session
+  takes limit orders only.
+- **Formula against the agents**: each morning the desk keeps both lists, the formula's top movers
+  and the agents' picks, with that morning's rules. After the close it replays every pick long and
   short on the day's candles (shadow only: no signal, fill or order). The review's
-  **FORMULA AGAINST CLAUDE** section adds them up per name-day, counting a pick that never
+  **FORMULA AGAINST NVIDIA** section (Claude's older days have their own) adds them up per name-day, counting a pick that never
   triggered as 0R, and says when there are under 20 days. **DID THE ODDS HOLD UP** also shows a
   Brier score and odds bands, marked too few until 30 decided replays.
 - **Daily watchlist research** (on by default, live data only): at 9:00 AM New
@@ -223,7 +227,7 @@ its own), and adds a **Trading Desk** task that starts the desk hidden at every
 log-on, on port 8790. Run it again to update. To bring your record, put a zip
 of the `data` folder at `Downloads\trading-desk-data.zip` first. Set the PC's
 sleep to Never, and stop any other copy of the desk so alerts are not sent
-twice. The watchlist agent needs the `claude` command signed in on the PC;
+twice. The watchlist agent needs `C:\Trading\secrets\nvidia.key` on the PC;
 without it the formula picks the movers.
 
 ## The Account tab
