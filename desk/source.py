@@ -15,6 +15,29 @@ from .paths import FIXTURES, data_dir
 NY = ZoneInfo("America/New_York")
 
 
+def session(c, now):
+    """Which part of the 23-hour trading day `now` is in: "night" (9 PM to 4 AM), "pre", "regular", "after" or
+    "closed" (8 to 9 PM, weekends, holidays). c: the market clock at `now`. The night belongs to the trading day
+    it runs into, so there is none before a weekend or a holiday. "regular" is the only session the desk trades."""
+    if c.get("open"):
+        return "regular"
+    t = now[11:16]
+    if c.get("opens") and c.get("closes"):              # a trading day
+        if t < "04:00":
+            return "night"
+        if t < c["opens"]:
+            return "pre"
+        if t < "%02d%s" % (int(c["closes"][:2]) + 4, c["closes"][2:]):      # 20:00, or 17:00 on an early close
+            return "after"
+    tomorrow = (datetime.date.fromisoformat(now[:10]) + datetime.timedelta(days=1)).isoformat()
+    return "night" if t >= "21:00" and str(c.get("next_open") or "")[:10] == tomorrow else "closed"
+
+
+def entry_day(c, now):
+    """The date of the regular session that news at `now` counts for: today's until the close, then the next one."""
+    return now[:10] if c.get("open") else str(c.get("next_open") or now)[:10]
+
+
 class Live:
     demo = False
 

@@ -304,13 +304,13 @@ def summary(trades, signals, events=(), rulesets=None, min_trades=MIN_TRADES, ou
     }
 
 
-def watchlist_comparison(days):
-    """The formula's picks against Claude's, every name-day replayed with the same morning rules
-    (engine.compare_watchlists). R per name-day counts a pick that never triggered or filled as 0R,
+def watchlist_comparison(days, agent):
+    """The formula's picks against an agent's ("nvidia", or "claude" until 2026-12),
+    every name-day replayed with the same morning rules (engine.compare_watchlists). R per name-day counts a pick that never triggered or filled as 0R,
     so a list cannot look good by trading less. Only days with both lists are compared."""
     out = {}
-    both = [d for d in days if d.get("claude") is not None and d.get("results")]
-    for who in ("formula", "claude"):
+    both = [d for d in days if d.get(agent) is not None and d.get("results")]
+    for who in ("formula", agent):
         for side in ("long", "short"):
             rs, filled, targets, names = [], 0, 0, 0
             for d in both:
@@ -326,7 +326,7 @@ def watchlist_comparison(days):
                                           "r_per_name_day": _r2(_mean(rs)),
                                           "r_per_fill": _r2(sum(rs) / filled) if filled else None}
     out["days"] = len(both)
-    out["overlap"] = _r2(_mean([len({p["symbol"] for p in d["formula"]} & {p["symbol"] for p in d["claude"]})
+    out["overlap"] = _r2(_mean([len({p["symbol"] for p in d["formula"]} & {p["symbol"] for p in d[agent]})
                                 / max(1, len(d["formula"])) for d in both if d.get("formula")]))
     return out
 
@@ -426,15 +426,15 @@ def report(mode, s, now, rules_hash=None):
                  oc["no_fill"])]
         L += ["  Said %s: %d replays, %s%% reached the target" % (b["odds"], b["n"], f(b["actual_target"], "%.1f"))
               for b in oc["bins"]]
-    wl = s.get("watchlists") or {}
-    L += ["", "FORMULA AGAINST CLAUDE (each morning's picks replayed with the same rules; no trigger or no fill = 0R)"]
-    L += ["  %s: %d name-days, %d filled, %d targets, %s per name-day, %s per fill"
-          % (k, v["name_days"], v["filled"], v["targets"], fr(v["r_per_name_day"]), fr(v["r_per_fill"]))
-          for k, v in wl.items() if isinstance(v, dict) and v["name_days"]] or ["  none yet (needs a day with both lists, replayed after 4:05 PM)"]
-    if wl.get("days"):
-        L.append("  %d days compared; on average %s of the formula's picks were also Claude's.%s"
-                 % (wl["days"], "n/a" if wl["overlap"] is None else "%d%%" % round(100 * wl["overlap"]),
-                    "" if wl["days"] >= 20 else " Under 20 days: too few to choose a winner."))
+    for who, wl in (s.get("watchlists") or {}).items():
+        L += ["", "FORMULA AGAINST %s (each morning's picks replayed with the same rules; no trigger or no fill = 0R)" % who.upper()]
+        L += ["  %s: %d name-days, %d filled, %d targets, %s per name-day, %s per fill"
+              % (k, v["name_days"], v["filled"], v["targets"], fr(v["r_per_name_day"]), fr(v["r_per_fill"]))
+              for k, v in wl.items() if isinstance(v, dict) and v["name_days"]] or ["  none yet (needs a day with both lists, replayed after 4:05 PM)"]
+        if wl.get("days"):
+            L.append("  %d days compared; on average %s of the formula's picks were also the agent's.%s"
+                     % (wl["days"], "n/a" if wl["overlap"] is None else "%d%%" % round(100 * wl["overlap"]),
+                        "" if wl["days"] >= 20 else " Under 20 days: too few to choose a winner."))
     L += ["", "ODDS BY EDGE (Time Machine edge points against the replays; if higher bands do no better, the floor does not sort)"]
     L += ["  %s: %d judged, said target first %s%%, the day gave %s%%, average %s (%d never filled)"
           % (b["bucket"], b["n"], f(b["predicted_target"], "%.1f"), f(b["actual_target"], "%.1f"), fr(b["avg_r"]), b["no_fill"])

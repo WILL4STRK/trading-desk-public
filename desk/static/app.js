@@ -287,7 +287,7 @@ function render() {
   const mb = $("#mode-badge"); mb.hidden = false; mb.className = "mode-badge" + (live ? " live" : "");
   mb.textContent = (live ? "LIVE · real money" : "PAPER · practice") + (s.account_name ? " · " + s.account_name : "");
   $("#acct-cap").textContent = live ? "Live account" : "Paper account";
-  $("#clock").textContent = t12(now.slice(11)) + " New York · " + (s.clock.open ? "market open" : "market closed");
+  $("#clock").textContent = t12(now.slice(11)) + " New York · " + ({night:"night session", pre:"pre-market", regular:"market open", after:"after hours"}[s.session] || "market closed");
   $("#mode-chip").className = "chip" + (s.demo ? "" : " live");
   $("#mode-text").textContent = s.demo ? "Demo · " + now.slice(5, 10).replace("-", "/") : "Today's market";
   $("#f-equity").textContent = usd(a.equity); $("#f-spend").textContent = usd(a.spendable);
@@ -333,7 +333,7 @@ function render() {
     ${a.unsettled.map(u => `<p class="foot-note num" style="margin:6px 0 0">${usd(u.amount)} settles ${esc(u.settles_on)}</p>`).join("")}`;
   $("#events").innerHTML = s.events.length ? s.events.slice(0, 12).map(e => `<div class="ev ${esc(e.kind)}"><time class="num">${esc(e.ts.slice(5))}</time>${esc(e.message)}</div>`).join("") : `<p class="empty" style="padding:8px">Signals, fills and alerts show up here.</p>`;
   const wr = s.watchlist_research;
-  $("#movers").innerHTML = wr && wr.picks && wr.picks.length ? wr.picks.map(p => `<div class="watch"><div><b>${esc(p.symbol)}</b><small>moves ${p.atr_pct.toFixed(1)}% a day · ${esc(p.why || p.from.join(", ").replace(/_/g, " "))}</small></div><b class="num">${px(p.price)}</b></div>`).join("") + `${wr.summary ? `<p class="foot-note" style="margin:8px 0 0">${esc(wr.summary)}</p>` : ""}<p class="foot-note" style="margin:8px 0 0">${wr.by === "claude" ? "Claude picked" : "Picked"} ${esc(wr.at)} from Yahoo's screeners, added to your ${wr.core.length} core tickers. High fluctuation cuts both ways.</p>` : `<p class="empty" style="padding:8px">${wr && wr.kept_old ? "Research failed this morning, so yesterday's list stays." : "Picked each morning at 9:00 AM New York."}</p>`;
+  $("#movers").innerHTML = wr && wr.picks && wr.picks.length ? wr.picks.map(p => `<div class="watch"><div><b>${esc(p.symbol)}</b><small>moves ${p.atr_pct.toFixed(1)}% a day · ${esc(p.why || p.from.join(", ").replace(/_/g, " "))}</small></div><b class="num">${px(p.price)}</b></div>`).join("") + `${wr.summary ? `<p class="foot-note" style="margin:8px 0 0">${esc(wr.summary)}</p>` : ""}<p class="foot-note" style="margin:8px 0 0">${wr.by === "nvidia" ? "NVIDIA models picked" : wr.by === "claude" ? "Claude picked" : "Picked"} ${esc(wr.at)} from Yahoo's screeners, added to your ${wr.core.length} core tickers. High fluctuation cuts both ways.</p>` : `<p class="empty" style="padding:8px">${wr && wr.kept_old ? "Research failed this morning, so yesterday's list stays." : "Picked each morning at 9:00 AM New York."}</p>`;
   const pm = s.premarket;
   $("#premarket").innerHTML = pm && pm.hits && pm.hits.length ? pm.hits.slice(0, 10).map(h => `<div class="watch"><div><b>${S.chart_urls && S.chart_urls[h.symbol] ? `<a href="${esc(S.chart_urls[h.symbol])}" target="_blank" rel="noopener noreferrer" style="color:inherit">${esc(h.symbol)}<span class="vh"> chart in TradingView, opens in a new window</span></a>` : esc(h.symbol)}</b><small>${esc((h.setups || []).join(", ").replace(/_/g, " "))}</small></div><b class="num">${px(h.price)}</b></div>`).join("") + `<p class="foot-note" style="margin:8px 0 0">Daily-chart setups as of ${esc(pm.as_of)}. A list to watch, not to buy.</p>` : `<p class="empty" style="padding:8px">${pm && pm.error ? esc(pm.error) : "The pre-market scan runs once each morning."}</p>`;
   const unk = s.export_unknown || [];
@@ -443,10 +443,10 @@ const FIELDS = [
   ["ntfy_topic","Phone alerts (ntfy topic)","Phone alerts. Install the ntfy app, subscribe to a hard-to-guess topic, paste it here. Empty = off. Anyone who knows the topic can read the alerts."],
   ["ntfy_server","ntfy server","https://ntfy.sh, or your own ntfy server."],
   ["auto_watchlist","Daily watchlist research","9:00 AM New York: scan list = your core tickers + the day's most volatile movers from Yahoo's screeners.","select",["true","false"]],
-  ["watchlist_agent","Watchlist agent (Claude)","Claude reads the candidates and their headlines and picks the movers, with a reason each. Uses your Claude plan via the claude command. Off = the formula picks.","select",["true","false"]],
+  ["watchlist_agent","Watchlist agents (NVIDIA)","Several NVIDIA-hosted models read the candidates and their headlines and vote on the movers, with a reason each. Uses C:\\Trading\\secrets\\nvidia.key. Off = the formula picks.","select",["true","false"]],
   ["auto_watchlist_movers","Movers added each day","High-fluctuation stocks that join the core list. 0 = core only."],
-  ["breaking_news","Breaking news (Claude)","While the market is open, Claude reads the new headlines for your watchlist, your trades and the market. On news that can move a stock hard it adds it to today's list (the usual rules still decide), closes auto paper's trade, or drops it, and alerts your phone. Never trades live money.","select",["true","false"]],
-  ["breaking_news_minutes","Breaking news every (min)","How often it reads the new headlines. Claude is only asked when a heavy headline (earnings, deal, halt, FDA, lawsuit, macro) is new."],
+  ["breaking_news","Breaking news (NVIDIA)","Day and night, several NVIDIA-hosted models read the new headlines for your watchlist, your trades and the market. On news that can move a stock hard it adds it to today's list (the usual rules still decide), closes auto paper's trade, or drops it, and alerts your phone. Never trades live money.","select",["true","false"]],
+  ["breaking_news_minutes","Breaking news every (min)","How often it reads the new headlines. The models are only asked when a heavy headline (earnings, deal, halt, FDA, lawsuit, macro) is new."],
   ["core_watchlist","Core tickers (the usuals)","Always scanned. Tickers separated by spaces.","area"],
   ["watchlist","Stocks to scan today","Rewritten at 9:00 AM while daily research is on. Tickers separated by spaces.","area"],
   ["blocked","Never signal","Tickers separated by spaces.","area"],

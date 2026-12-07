@@ -105,7 +105,7 @@ def _replay_short(limit, stop, target, start, until, flat, bars):
     return done(OPEN, last["c"], last, "The candles end before the trade did.")
 
 
-# ---- the watchlist comparison: formula's picks against Claude's, same rules -----------------
+# ---- the watchlist comparison: formula's picks against the agents', same rules -----------------
 def _hhmm(minutes):
     return "%02d:%02d" % (minutes // 60, minutes % 60)
 
@@ -164,7 +164,7 @@ def _long_plan(entry, rng, stop_rule, target_r, chase_r):
 def watchlist_replay(bars, rules, side):
     """How one watchlist pick would have done today with the morning's rules, signalled or not: the first
     opening-range breakout (long) or breakdown (short), its plan, then replay(). A shadow benchmark that
-    puts the formula's and Claude's lists on the same footing. It never makes a signal, a fill or an order.
+    puts the formula's and the agents' lists on the same footing. It never makes a signal, a fill or an order.
     shortcut: no atr stops (they need the exit planner); fine for comparing two lists, not a backtest of
     every setting."""
     blank = {"entry": None, "exit": None, "exit_time": None, "r": None, "trigger": None,
