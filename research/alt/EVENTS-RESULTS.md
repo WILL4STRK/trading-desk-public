@@ -67,7 +67,7 @@ compares each stock with the average S&P 500 stock entered that day. It is descr
 
 ## Checks
 
-- Event returns for seven trades were recomputed by hand from raw records and prices.
+- Nine events were traced by hand to the raw record and price. Three of them were recomputed in full, including beta.
 - Name matches: 16 of 16 sampled recall matches and 19 of 20 sampled union and software matches were right.
 - DOJ: the first matching was poor (5 of 14). After the second pass 49 of 50 sampled titles were sorted correctly.
   22 of its 195 model calls failed, so a few real cases may be missing. First-run holdout means were -0.26% (5 sessions)
