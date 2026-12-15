@@ -91,3 +91,8 @@ Eastern calendar date of acceptance, moved back one day when accepted before 09:
    Snow shorts lost money in both periods, but a calendar-year baseline cannot tell snow from winter. Every test now
    also shows a same-day control: the trade minus the mean of all S&P 500 stocks entered on the same day. It is
    descriptive. It does not change which tests pass.
+2. DOJ, 2026-12-15, after its first returns were seen. A hand check found only 5 of 14 matched titles right: most of the
+   rest had the company as the victim. The same three models were asked again whether the company itself is the accused.
+   The corrected run counts; the first run is reported beside it.
+3. NEWS-STRIKE, NEWS-PLANT and NEWS-CYBER, 2026-12-15. GDELT refused 413 of 420 queries. These tests were not run and are
+   left out of the report and of the multiple-test count.

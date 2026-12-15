@@ -6,7 +6,7 @@ import numpy as np
 
 from research.alt import DATA, common, quant
 
-PARTS = ("physical", "records", "news", "round2")
+PARTS = ("physical", "records", "round2")               # news: not run, PREREG2.md deviation 3
 
 
 def same_day(results, tabs):
