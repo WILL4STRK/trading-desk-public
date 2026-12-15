@@ -67,4 +67,7 @@ Direction is fixed here. "Site" means headquarters plus the production sites tha
 
 ## Deviations
 
-None yet.
+1. 2026-12-15, after the weather and disaster returns were seen and before any recall, court, attention or news return.
+   Snow shorts lost money in both periods, but a calendar-year baseline cannot tell snow from winter. Every test now
+   also shows a same-day control: the trade minus the mean of all S&P 500 stocks entered on the same day. It is
+   descriptive. It does not change which tests pass.
