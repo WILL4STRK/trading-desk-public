@@ -2,17 +2,16 @@
 import bisect
 import datetime as dt
 import json
-import os
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from pathlib import Path
 
 import numpy as np
 
-DATA = Path(os.environ.get("ALT_DATA", r"C:\Trading\research\alt"))
+from research.alt import DATA
+
 SEED, DRAWS = 20261215, 10000
 _lock, _last = threading.Lock(), {}
 

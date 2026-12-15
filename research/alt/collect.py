@@ -9,7 +9,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-from research.alt import common
+from research.alt import DATA  # not common: the scheduled task has no numpy
 
 urlopen = urllib.request.urlopen  # tests patch this
 GAP = 0.3
@@ -51,7 +51,7 @@ def run(now=None):
     """Pull everything not yet saved today. Returns number of failures."""
     start = now or dt.datetime.now(dt.timezone.utc)
     day = start.date().isoformat()
-    root = common.DATA / "snapshots"
+    root = DATA / "snapshots"
     root.mkdir(parents=True, exist_ok=True)
     failed = 0
     for source, name, url in pulls():
@@ -81,7 +81,7 @@ def run(now=None):
 
 def latest(source):
     """(date, dir) of the newest snapshot folder holding this source, or None."""
-    days = sorted(d for d in (common.DATA / "snapshots").glob("*/" + source) if d.is_dir())
+    days = sorted(d for d in (DATA / "snapshots").glob("*/" + source) if d.is_dir())
     return (days[-1].parent.name, days[-1]) if days else None
 
 
@@ -134,5 +134,5 @@ if __name__ == "__main__":
         summary()
     else:
         n = run()
-        print(f"failed pulls: {n}; log: {common.DATA / 'snapshots' / 'log.jsonl'}")
+        print(f"failed pulls: {n}; log: {DATA / 'snapshots' / 'log.jsonl'}")
         sys.exit(1 if n else 0)
