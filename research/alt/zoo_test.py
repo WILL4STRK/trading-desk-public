@@ -6,6 +6,7 @@ import csv
 import json
 import math
 import os
+import re
 import sys
 import time
 import urllib.parse
@@ -16,7 +17,7 @@ import numpy as np
 
 COST, SEED, DRAWS, DAYS = 0.0005, 20261215, 10000, 252
 START, SPLIT, FROM, LAST = "2012-01-01", "2020-12-31", "2010-06-01", "2026-12-14"   # LAST: 12-15 is a live bar
-MIN_N, HOLD = 50, 5
+MIN_N, HOLD, SCALE_MAX = 50, 5, 0.02
 ZOOS = ("alpha101", "gtja191", "qlib158", "academic", "fundamental")
 PRICE = {"open", "high", "low", "close", "volume", "vwap"}
 DATA, OUT = os.environ.get("ZOO_DATA", "/data"), os.environ.get("ZOO_OUT", "/out")
@@ -59,12 +60,13 @@ def portfolio(signal, opens):
             "nopx": (pos & np.isnan(raw)).sum(1), "idle": ~pos.any(1)}
 
 
-def benchmark(opens):
-    """Equal-weight universe: every stock with an open at entry. Turnover counts only stocks entering or leaving."""
+def benchmark(opens, member=None):
+    """Equal-weight universe: every stock with an open at entry (and, if `member` is given, in the index). Turnover
+    counts only stocks entering or leaving."""
     raw = np.full(opens.shape, np.nan)
     raw[1:] = opens[1:] / opens[:-1] - 1
     w = np.zeros(opens.shape)
-    w[1:] = ~np.isnan(opens[:-1])
+    w[1:] = ~np.isnan(opens[:-1]) if member is None else ~np.isnan(opens[:-1]) & member[:-1]
     w /= np.maximum(w.sum(1), 1)[:, None]
     return {"gross": (w * np.nan_to_num(raw)).sum(1), "turn": np.abs(np.diff(w, axis=0, prepend=0.0)).sum(1)}
 
@@ -73,6 +75,36 @@ def run_signals(sig_full, sig_tr, open_full, open_tr):
     """Rows up to the choosing end come from data as known then (sig_tr, open_tr), later rows from the full panel."""
     a, b = portfolio(sig_full, open_full), portfolio(sig_tr, open_tr)
     return {k: np.concatenate([b[k], a[k][len(open_tr):]]) for k in a}
+
+
+def scale_diff(a, b, start):
+    """Deviation 1, scale check. Two signals for the same alpha, one on rescaled prices: mean over days of the absolute
+    change in held weights divided by gross weight. Rows from `start`; days with no position are left out."""
+    wa, wb = (sum(held(w) for w in weights(x)) for x in (a, b))
+    num, den = np.abs(wa - wb).sum(1)[start:], np.abs(wa).sum(1)[start:]
+    return float(np.mean(num[den > 0] / den[den > 0])) if (den > 0).any() else float("nan")
+
+
+def parse_added(text):
+    """ticker and cik -> ISO "Date added" from the raw wiki table. A date that is missing or unreadable is not stored (the caller
+    counts it as 1900-01-01)."""
+    out = {}
+    for row in text.split("\n|-")[1:]:
+        keys = re.findall(r"Symbol\|([A-Za-z.\-]+)", row) + re.findall(r"\b\d{10}\b", row)
+        day = re.search(r"\b\d{4}-\d{2}-\d{2}\b", row)
+        for k in ([k.replace(".", "-") for k in keys] if day else []):
+            out[k] = min(out.get(k, "9999"), day.group())       # keyed by ticker and by cik
+    return out
+
+
+def date_added(added, names, ciks):
+    """Per ticker: its date, else its cik's, else 1900-01-01 (always a member; the caller counts these)."""
+    return [added.get(n.replace(".", "-")) or added.get(c) or "1900-01-01" for n, c in zip(names, ciks)]
+
+
+def member_mask(dates, since):
+    """[days x tickers] True from each ticker's date added."""
+    return dates[:, None] >= np.array(since)[None, :]
 
 
 def net(gross, turn, mult):
@@ -194,14 +226,15 @@ def wide(rows, days):
 
 def load_panel(universe, folder):
     """Panel arrays full and as known at SPLIT, ticker list, sectors. One ticker per cik: the first in universe.json."""
-    seen, names, sector = set(), [], []
+    seen, names, sector, cik = set(), [], [], []
     for u in universe:
         if u["cik"] not in seen:
             seen.add(u["cik"])
             names.append(u["ticker"])
+            cik.append(u["cik"])
             sector.append(u["sector"] or "UNKNOWN")
     order = sorted(range(len(names)), key=lambda i: names[i])
-    names, sector, parsed, missing = [names[i] for i in order], [sector[i] for i in order], [], []
+    names, sector, cik, parsed, missing = [names[i] for i in order], [sector[i] for i in order], [cik[i] for i in order], [], []
     for t in names:
         try:
             with open(os.path.join(folder, urllib.parse.quote(t, safe="") + ".json"), "rb") as f:
@@ -215,7 +248,7 @@ def load_panel(universe, folder):
     full = wide([p and full_known(p) for p in parsed], days)
     tr = wide([p and as_known(p, cut) for p in parsed], days[days <= cut])
     dates = np.datetime_as_string(days.astype("datetime64[D]"))
-    return full, tr, dates, names, sector, missing
+    return full, tr, dates, names, sector, missing, cik
 
 
 # ---- one alpha -------------------------------------------------------------------------------------------------------
@@ -261,7 +294,12 @@ def work(aid):
                                              rtol=1e-6, atol=1e-9, equal_nan=True))
         out["choose"] = label(reg, aid, ft.loc[START:SPLIT], G["ret_tr"], cat)
         out["judge"] = label(reg, aid, ff.loc["2021-01-01":], G["ret_full"], cat) if G["judge"] else None
-        out["arrays"] = run_signals(ff.to_numpy(float), ft.to_numpy(float), G["ofull"], G["otr"])
+        sf, st = ff.to_numpy(float), ft.to_numpy(float)
+        out["arrays"] = run_signals(sf, st, G["ofull"], G["otr"])
+        if G["judge"]:
+            m = G["mask"]      # membership is applied after the alpha is computed
+            out["arrays_c"] = run_signals(np.where(m, sf, np.nan), np.where(m[:nc], st, np.nan), G["ofull"], G["otr"])
+            out["scale"] = scale_diff(sf, reg.compute(aid, G["pscale"]).to_numpy(float), G["start_i"])
         return out
     except Exception as e:  # noqa: BLE001 a failed alpha is counted as skipped with its reason
         return {"id": aid, "skip": f"{type(e).__name__}: {str(e)[:200]}"}
@@ -309,12 +347,13 @@ def mix(results, rows, ids, dates, mask, mult, leg=False):
     return np.mean(out, 0)
 
 
-def noise(n, otr, ofull, seed):
+def noise(n, otr, ofull, seed, member=None):
     rng = np.random.default_rng(seed)
     res = []
     for k in range(n):
         z = rng.standard_normal(ofull.shape)
         z[np.isnan(ofull)] = np.nan
+        z = z if member is None else np.where(member, z, np.nan)
         res.append({"id": f"noise_{k}", "zoo": "noise",
                     "arrays": run_signals(z, z[:len(otr)], ofull, otr)})
     return res
@@ -334,20 +373,74 @@ def top_mix(results, dates, size=20):
     return rows, ranked, res
 
 
+def analyse(results, dates, bench):
+    """One run: choose the 20 on choosing Sharpe, judge them, count single alphas, long-only against `bench`."""
+    ju = dates > SPLIT
+    blocks = [quarter(d) for d in dates[ju]]
+    rows, ranked, primary = top_mix(results, dates)
+    ids = {r["id"] for r in ranked}
+    holm, bh = adjust_p([r["p"] for r in rows])
+    nets = [net(r["side"] * x["arrays"]["gross"][ju], x["arrays"]["turn"][ju], 1) for r, x in zip(rows, results)]
+    for k, (r, x) in enumerate(zip(rows, nets)):
+        r["holm"], r["bh"], r["mean_net_1x_judge"] = holm.get(k), bh.get(k), float(x.mean())
+    best = int(np.nanargmax([r["sharpe_1x_judge"] for r in rows]))
+    spread = float(np.std([moments(x)["daily"] for x in nets], ddof=1))
+    bnet = net(bench["gross"], bench["turn"], 1)[ju]
+    lo = mix(results, rows, ids, dates, ju, 1, leg=True)
+    alive = [r for r in rows if r.get("label_choose") == "alive"]
+    count = lambda f: sum(1 for r in rows if f(r))
+    return rows, ids, {
+        "alphas": len(rows), "primary": primary,
+        "primary_pass": bool(primary["1x"]["mean"] > 0 and primary["1x"]["ci95"][0] > 0 and primary["1x"]["p"] < 0.05),
+        "chosen": [{k: r.get(k) for k in ("id", "side", "sharpe_1x_choose", "sharpe_1x_judge", "mean_gross_judge")} for r in ranked],
+        "single": {"holm_lt_05_positive": count(lambda r: (r["holm"] or 1) < .05 and r["mean_net_1x_judge"] > 0),
+                   "bh_lt_05_positive": count(lambda r: (r["bh"] or 1) < .05 and r["mean_net_1x_judge"] > 0),
+                   "holm_lt_05_any_sign": count(lambda r: (r["holm"] or 1) < .05),
+                   "positive_mean_net_judge": count(lambda r: r["mean_net_1x_judge"] > 0),
+                   "best_judging": {"id": rows[best]["id"], "sharpe_1x": rows[best]["sharpe_1x_judge"], "p": rows[best]["p"],
+                                    "holm": rows[best]["holm"], "side": rows[best]["side"],
+                                    "deflated_sharpe": deflated(moments(nets[best]), len(rows), spread), "spread_daily": spread}},
+        "long_only": {"mix_long_leg_1x": {**summary(lo, blocks), "annual_return": float(lo.mean() * DAYS), "sharpe": sharpe(lo)},
+                      "equal_weight_universe_1x": {"mean": float(bnet.mean()), "annual_return": float(bnet.mean() * DAYS),
+                                                   "sharpe": sharpe(bnet)},
+                      "excess_vs_universe": summary(lo - bnet, blocks)},
+        "their_labels": {"alive_in_choosing": len(alive), "alive_in_judging_of_those": sum(r.get("label_judge") == "alive" for r in alive)}}
+
+
+def extras(results, rows, ids, dates, bench):
+    """Descriptive: judging mix by calendar year, its correlation with the equal-weight universe, mean without that beta."""
+    ju = dates > SPLIT
+    x, b = mix(results, rows, ids, dates, ju, 1), bench["gross"][ju]
+    yr, beta = np.array([d[:4] for d in dates[ju]]), np.cov(x, b)[0, 1] / b.var(ddof=1)
+    resid = x - beta * b
+    return {"by_year_1x": {y: {"days": int((yr == y).sum()), "mean": float(x[yr == y].mean()), "sharpe": sharpe(x[yr == y]),
+                               "mean_0x": float(mix(results, rows, ids, dates, ju, 0)[yr == y].mean())} for y in sorted(set(yr))},
+            "corr_with_universe": float(np.corrcoef(x, b)[0, 1]), "beta": float(beta),
+            "mean_after_beta": summary(resid, [quarter(d) for d in dates[ju]])}
+
+
 def main():
     sys.path.insert(0, os.getcwd())
     import pandas as pd
     from src.factors.registry import get_default_registry
     judge = os.environ.get("JUDGE") == "1"       # without it: choosing only, no price after SPLIT enters
     tag, workers = ("judge" if judge else "smoke"), int(os.environ.get("WORKERS", "6"))
-    t0, part = time.time(), os.path.join(OUT, "part_" + ("judge" if judge else "smoke"))
+    t0, part = time.time(), os.path.join(OUT, "part_" + ("judge2" if judge else "smoke"))
     os.makedirs(part, exist_ok=True)
     universe = json.load(open(os.path.join(DATA, "events", "universe.json")))
-    full, tr, dates, names, sector, missing = load_panel(universe, os.path.join(DATA, "yahoo"))
+    full, tr, dates, names, sector, missing, ciks = load_panel(universe, os.path.join(DATA, "yahoo"))
     print(f"panel {len(dates)} days {len(names)} tickers, no file for {len(missing)}: {missing}", flush=True)
     if not judge:
         full, dates = tr, dates[:len(tr["o"])]
     nc = int((dates <= SPLIT).sum())
+    added = parse_added(open(os.path.join(DATA, "events", "sp500.wiki"), encoding="utf-8").read())
+    since = date_added(added, names, ciks)
+    unread = [n for n, d in zip(names, since) if d == "1900-01-01"]
+    member = member_mask(dates, since)
+    membership = {"defaulted_to_1900": len(unread), "defaulted_tickers": unread,
+                  "added_after_2012_01_01": sum(d > "2012-01-01" for d in since), "added_after_2021_01_01": sum(d > "2021-01-01" for d in since),
+                  "added_after_2012_tickers": [n for n, d in zip(names, since) if d > "2012-01-01"][:400]}
+    print({k: v for k, v in membership.items() if "tickers" not in k}, flush=True)
     frame = lambda arr, rows: pd.DataFrame(arr, index=pd.DatetimeIndex(dates[:rows]), columns=names)
     mk = lambda src, rows: {**{n: frame(src[k][:rows], rows) for n, k in
                                (("open", "o"), ("high", "h"), ("low", "l"), ("close", "c"), ("volume", "v"), ("vwap", "vwap"))},
@@ -358,8 +451,12 @@ def main():
         how = "bench_runner.categorise"
     except Exception as e:  # noqa: BLE001
         theirs, how = categorise, f"local copy ({type(e).__name__})"
-    G.update(ptr=mk(tr, nc), pfull=mk(full, len(dates)), otr=tr["o"], ofull=full["o"], judge=judge, categorise=theirs)
+    G.update(ptr=mk(tr, nc), pfull=mk(full, len(dates)), otr=tr["o"], ofull=full["o"], judge=judge, categorise=theirs,
+             mask=member, start_i=int((dates >= START).argmax()))
     G["pcut"] = mk(full, nc)
+    if judge:       # Deviation 1: each ticker's prices times a constant, volume divided by it
+        c = np.exp(np.random.default_rng(SEED).normal(0, 1, len(names)))
+        G["pscale"] = mk({k: v * c if k in ("o", "h", "l", "c", "vwap") else v / c for k, v in full.items()}, len(dates))
     G["ret_tr"] = G["ptr"]["close"].pct_change(fill_method=None).shift(-1)
     G["ret_full"] = G["pfull"]["close"].pct_change(fill_method=None).shift(-1)
 
@@ -382,7 +479,8 @@ def main():
         if os.path.exists(f):
             z = np.load(f, allow_pickle=False)
             meta = json.loads(str(z["meta"]))
-            results.append({**meta, "arrays": {k: z[k] for k in z.files if k != "meta"}})
+            results.append({**meta, "arrays": {k: z[k] for k in z.files if k != "meta" and not k.startswith("c_")},
+                            "arrays_c": {k[2:]: z[k] for k in z.files if k.startswith("c_")}})
         else:
             left.append(aid)
     print(f"{len(results)} resumed from partial files, {len(left)} to compute", flush=True)
@@ -396,8 +494,9 @@ def main():
             if "skip" in r:
                 skipped.append({"id": r["id"], "reason": r["skip"]})
             else:
-                np.savez_compressed(os.path.join(part, r["id"] + ".npz"), meta=json.dumps({x: r[x] for x in r if x != "arrays"}),
-                                    **r["arrays"])
+                np.savez_compressed(os.path.join(part, r["id"] + ".npz"),
+                                    meta=json.dumps({x: r[x] for x in r if not x.startswith("arrays")}), **r["arrays"],
+                                    **{"c_" + a: v for a, v in r.get("arrays_c", {}).items()})
                 results.append(r)
             if k % 20 == 0:
                 print(f"{k}/{len(left)} done, {time.time() - t0:.0f}s", flush=True)
@@ -406,9 +505,9 @@ def main():
         print("skipped", s, flush=True)
 
     ch, ju = (dates >= START) & (dates <= SPLIT), dates > SPLIT
-    report = {"image_rules": "PREREG3.md", "tag": tag, "days": len(dates), "tickers": len(names), "missing_files": missing,
+    report = {"rules": "PREREG3.md with Deviation 1", "tag": tag, "days": len(dates), "tickers": len(names), "missing_files": missing,
               "label_rule": how, "zoo_total": zoo_total, "ran": len(results), "skipped": skipped,
-              "ran_by_zoo": {z: sum(r["zoo"] == z for r in results) for z in ZOOS}}
+              "ran_by_zoo": {z: sum(r["zoo"] == z for r in results) for z in ZOOS}, "membership": membership}
     if not judge:
         rows = evaluate(results, dates, False)
         report["choosing_top20"] = sorted(rows, key=lambda r: -np.nan_to_num(r["sharpe_1x_choose"], nan=-9))[:20]
@@ -416,64 +515,52 @@ def main():
         print("smoke done", time.time() - t0)
         return
 
-    rows, ranked, primary = top_mix(results, dates)
-    ids = {r["id"] for r in ranked}
-    blocks = [quarter(d) for d in dates[ju]]
-    # single alphas: Holm and BH over all of them, judging, after 1x cost
-    holm, bh = adjust_p([r["p"] for r in rows])
-    for k, r in enumerate(rows):
-        r["holm"], r["bh"] = holm.get(k), bh.get(k)
-    nets = [net(r["side"] * x["arrays"]["gross"][ju], x["arrays"]["turn"][ju], 1) for r, x in zip(rows, results)]
-    for r, x in zip(rows, nets):
-        r["mean_net_1x_judge"] = float(x.mean())
-    best = int(np.nanargmax([r["sharpe_1x_judge"] for r in rows]))
-    spread = float(np.std([moments(x)["daily"] for x in nets], ddof=1))
-    bench = benchmark(full["o"])
-    bnet = net(bench["gross"], bench["turn"], 1)[ju]
-    lo = mix(results, rows, ids, dates, ju, 1, leg=True)
-    # noise: the 20 signals as asked, and a pool as big as the zoo choosing its best 20 (selection luck)
-    n20 = noise(20, tr["o"], full["o"], SEED + 1)
-    _, _, n20res = top_mix(n20, dates, 20)
-    npool = noise(len(results), tr["o"], full["o"], SEED + 2)
-    _, nranked, npoolres = top_mix(npool, dates, 20)
-    chosen = [{k: r.get(k) for k in ("id", "side", "sharpe_1x_choose", "sharpe_1x_judge", "mean_gross_judge", "label_choose",
-                                      "label_judge")} for r in ranked]
-    alive = [r for r in rows if r.get("label_choose") == "alive"]
-    report.update({
-        "primary": primary,
-        "primary_pass": bool(primary["1x"]["mean"] > 0 and primary["1x"]["ci95"][0] > 0 and primary["1x"]["p"] < 0.05),
-        "chosen": chosen,
-        "single": {"alphas": len(rows), "holm_lt_05_positive": sum(1 for r in rows if (r["holm"] or 1) < .05 and r["mean_net_1x_judge"] > 0),
-                   "bh_lt_05_positive": sum(1 for r in rows if (r["bh"] or 1) < .05 and r["mean_net_1x_judge"] > 0),
-                   "holm_lt_05_any_sign": sum(1 for r in rows if (r["holm"] or 1) < .05),
-                   "positive_mean_net_judge": sum(1 for r in rows if r["mean_net_1x_judge"] > 0),
-                   "best_judging": {"id": rows[best]["id"], "sharpe_1x": rows[best]["sharpe_1x_judge"],
-                                    "p": rows[best]["p"], "holm": rows[best]["holm"], "side": rows[best]["side"],
-                                    "deflated_sharpe": deflated(moments(nets[best]), len(rows), spread), "spread_daily": spread}},
-        "long_only": {"mix_long_leg_1x": {**summary(lo, blocks), "annual_return": float(lo.mean() * DAYS), "sharpe": sharpe(lo)},
-                      "equal_weight_universe_1x": {"mean": float(bnet.mean()), "annual_return": float(bnet.mean() * DAYS),
-                                                   "sharpe": sharpe(bnet)},
-                      "excess_vs_universe": summary(lo - bnet, blocks)},
-        "their_labels": {"alive_in_choosing": len(alive), "alive_in_judging_of_those": sum(r.get("label_judge") == "alive" for r in alive),
-                         "reversed_in_judging_of_those": sum(r.get("label_judge") == "reversed" for r in alive),
-                         "counts_choosing": {k: sum(r.get("label_choose") == k for r in rows) for k in ("alive", "reversed", "dead", None)},
-                         "counts_judging": {k: sum(r.get("label_judge") == k for r in rows) for k in ("alive", "reversed", "dead", None)}},
-        "noise": {"twenty_signals": n20res, "pool_same_size_as_zoo_top20": npoolres, "pool_size": len(npool)},
-        "not_causal": [r["id"] for r in rows if not r["causal"]], "wall_seconds": time.time() - t0})
+    kept = [r for r in results if r["scale"] <= SCALE_MAX]          # NaN (no position at all) is dropped too
+    dropped = sorted(r["id"] for r in results if not r["scale"] <= SCALE_MAX)
+    sets = {"A": (results, benchmark(full["o"])),
+            "B": (kept, benchmark(full["o"])),
+            "C": ([{**r, "arrays": r["arrays_c"]} for r in kept], benchmark(full["o"], member))}
+    runs, tables = {}, {}
+    for name, (res, bench) in sets.items():
+        tables[name], ids, runs[name] = analyse(res, dates, bench)
+        runs[name]["ids"] = sorted(ids)
+        if name == "C":
+            runs[name]["extras"] = extras(res, tables[name], ids, dates, bench)
+            cres = sets["C"][0]
+            n20 = noise(20, tr["o"], full["o"], SEED + 1, member)
+            npool = noise(len(cres), tr["o"], full["o"], SEED + 2, member)
+            runs[name]["noise"] = {"twenty_signals": top_mix(n20, dates, 20)[2],
+                                   "pool_same_size_as_zoo_top20": top_mix(npool, dates, 20)[2], "pool_size": len(npool)}
+        runs[name]["mix_daily"] = {m: mix(res, tables[name], ids, dates, slice(None), m) for m in (0, 1, 2)}
+        runs[name]["mix_daily"]["long"] = mix(res, tables[name], ids, dates, slice(None), 1, leg=True)
+        runs[name]["mix_daily"]["universe"] = net(bench["gross"], bench["turn"], 1)
+    a_ids = set(runs["A"]["ids"])
+    report["scale_check"] = {"threshold": SCALE_MAX, "dropped_count": len(dropped), "kept": len(kept), "dropped": dropped,
+                             "run_A_chosen_dropped": sorted(a_ids & set(dropped)),
+                             "measured": {r["id"]: r["scale"] for r in results}}
+    report["not_causal"] = [r["id"] for r in results if not r["causal"]]
+    csv_daily = {n: runs[n].pop("mix_daily") for n in runs}
+    report["runs"] = runs
+    report["wall_seconds"] = time.time() - t0
     json.dump(report, open(os.path.join(OUT, "zoo_report.json"), "w"), indent=1, default=str)
-    cols = sorted({k for r in rows for k in r})
+    merged = {r["id"]: {**r, "scale_diff": next(x["scale"] for x in results if x["id"] == r["id"]),
+                        "dropped": r["id"] in dropped} for r in tables["A"]}
+    for name in ("B", "C"):
+        for r in tables[name]:
+            merged[r["id"]].update({f"{k}_{name}": r.get(k) for k in ("side", "sharpe_1x_choose", "sharpe_1x_judge", "p", "holm", "bh")})
+    cols = sorted({k for r in merged.values() for k in r})
     with open(os.path.join(OUT, "zoo_alphas.csv"), "w", newline="") as f:
         w = csv.DictWriter(f, ["id", "zoo", "side"] + [c for c in cols if c not in ("id", "zoo", "side")])
         w.writeheader()
-        w.writerows(rows)
+        w.writerows(merged.values())
     with open(os.path.join(OUT, "zoo_mix_daily.csv"), "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["date", "period", "mix_net_0x", "mix_net_1x", "mix_net_2x", "long_leg_net_1x", "universe_net_1x"])
-        cols = [mix(results, rows, ids, dates, slice(None), m) for m in (0, 1, 2)]
-        lo_all, bn = mix(results, rows, ids, dates, slice(None), 1, leg=True), net(bench["gross"], bench["turn"], 1)
+        keys = [(n, k) for n in "ABC" for k in (0, 1, 2, "long", "universe")]
+        w.writerow(["date", "period"] + [f"{n}_{k}" for n, k in keys])
         for i in np.flatnonzero(ch | ju):
-            w.writerow([dates[i], "choose" if ch[i] else "judge", cols[0][i], cols[1][i], cols[2][i], lo_all[i], bn[i]])
-    print(json.dumps({k: report[k] for k in ("primary", "primary_pass", "single", "long_only", "their_labels", "noise")}, indent=1, default=str))
+            w.writerow([dates[i], "choose" if ch[i] else "judge"] + [csv_daily[n][k][i] for n, k in keys])
+    print(json.dumps({"scale_check": {k: v for k, v in report["scale_check"].items() if k not in ("measured", "dropped")},
+                      "runs": runs}, indent=1, default=str))
 
 
 if __name__ == "__main__":

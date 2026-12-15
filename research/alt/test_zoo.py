@@ -128,6 +128,49 @@ class Zoo(unittest.TestCase):
         self.assertAlmostEqual(holm[0], 0.04)
         self.assertAlmostEqual(bh[0], 0.04)
 
+    def test_scale_check_catches_price_levels_and_not_returns(self):
+        o, c = prices(13, 120)
+        c = c * np.exp(np.random.default_rng(13).normal(0, 1.5, NS))     # stocks at very different price levels
+        k = np.exp(np.random.default_rng(14).normal(0, 1, NS))           # what a later split does to old prices
+        level, level2 = c, c * k
+        back = lambda x: np.vstack([np.full((5, NS), np.nan), x[5:] / x[:-5] - 1])
+        self.assertGreater(z.scale_diff(level, level2, 10), 0.5)
+        self.assertLess(z.scale_diff(back(c), back(c * k), 10), 0.02)
+
+    def test_no_weight_before_date_added(self):
+        dates = np.array([f"2020-01-{d:02d}" for d in range(1, 31)])
+        since = ["1900-01-01"] * (NS - 1) + ["2020-01-20"]               # last stock joins on the 20th
+        m = z.member_mask(dates, since)
+        sig = np.tile(np.arange(NS, dtype=float), (30, 1))               # the last stock always ranks top
+        wl, ws = z.weights(np.where(m, sig, np.nan))
+        self.assertEqual(wl[:19, -1].sum() + ws[:19, -1].sum(), 0)
+        self.assertGreater(wl[19:, -1].min(), 0)
+        o, _ = prices(15, 30)
+        g = z.benchmark(o, m)
+        self.assertTrue(np.isfinite(g["gross"]).all())
+
+    def test_date_added_parser(self):
+        wiki = """x
+|-
+|| {{NyseSymbol|AAA}}
+|| [[A]]
+|| 1999-01-05
+|| 0000000111
+|-
+| {{NyseSymbol|BRK.B}}
+|| [[B]]|| Fin
+|| 2010-02-16
+|| 0000000222
+|-
+|| {{NyseSymbol|CCC}}
+|| [[C]]
+|| unknown
+|| 0000000333
+|}"""
+        a = z.parse_added(wiki)
+        self.assertEqual(z.date_added(a, ["AAA", "BRK-B", "CCC", "DDD"], ["0", "0", "0000000333", "0"]),
+                         ["1999-01-05", "2010-02-16", "1900-01-01", "1900-01-01"])
+
 
 if __name__ == "__main__":
     unittest.main()
