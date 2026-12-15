@@ -61,4 +61,7 @@ from the first run. No result may be claimed until a separate rule file is writt
 
 ## Deviations
 
-None yet.
+1. W, 2026-12-15, made after the first returns were seen. "Averaged over the points" did not say which points. The first
+   run averaged all 13 for every decision, so Brazilian winter weather drove US summer trades. The corrected run uses
+   only the deciding country's points. Both runs are reported. Because the first result was already known, the
+   corrected run is weaker evidence than an untouched test, whatever it shows.
