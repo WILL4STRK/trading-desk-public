@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Alternative-data research, paper only (`research/alt/`): weather, SEC filings, insider buying, 20 real-world event types,
+  the Vibe-Trading alpha library and a machine learning stock ranker. No signal passed its test after costs, so nothing in
+  `desk/` changes. Adds a daily collector of public data that runs from its own pinned clone.
+
 - G1 step 1 run 0 is void (docs/MEME.md 27.2): three of four fills were into pools holding $8 to $39. `step1.py` now
   ignores bonding-curve pairs (DexScreener `pumpfun`, GeckoTerminal `pump-fun`), treats an entry read under $1,000
   liquidity as no price (the leg keeps waiting inside its 120 s window), and logs `dex` and `pair` on every fill and
