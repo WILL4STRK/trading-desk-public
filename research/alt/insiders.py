@@ -67,25 +67,33 @@ def purchases(z):
     return out
 
 
-def buyers(filings):
+def buyers(owner_sets):
     """Number of separate buyers: filings that share an owner, or were signed jointly, are one buyer."""
-    groups = []
-    for _, _, owners in filings:
-        linked = [g for g in groups if g & owners]
-        groups = [g for g in groups if not g & owners] + [set(owners).union(*linked)]
-    return len(groups)
+    parent = {}
+
+    def root(x):
+        while parent.setdefault(x, x) != x:
+            x = parent[x]
+        return x
+
+    for owners in owner_sets:
+        first, *rest = owners
+        top = root(first)
+        for o in rest:
+            parent[root(o)] = top
+    return sum(x == p for x, p in parent.items())
 
 
 def signals(filings):
     """Filing dates, for one issuer, that lift separate buyers filed in the last 30 days from under 3 to 3 or more.
     filings: [(date, accession, owners)]. A day counts if 0 <= days back < 30."""
     filings, out, start = sorted(filings, key=lambda f: f[:2]), [], 0
-    for i, (d, _, _) in enumerate(filings):
+    for i, (d, _, owners) in enumerate(filings):
         oldest = (dt.date.fromisoformat(d) - dt.timedelta(29)).isoformat()
         while filings[start][0] < oldest:
             start += 1
-        before = filings[start:i]
-        if buyers(before) < 3 <= buyers(before + [filings[i]]):
+        before = {frozenset(f[2]) for f in filings[start:i]}
+        if owners not in before and buyers(before) < 3 <= buyers(before | {frozenset(owners)}):
             out.append(d)
     return out
 
