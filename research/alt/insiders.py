@@ -1,11 +1,12 @@
 """Section I: insider cluster buying from the SEC Insider Transactions Data Sets. Rules: PREREG.md.
   python -m research.alt.insiders download   needs env SEC_USER_AGENT (your contact); fetches the quarterly zips
   python -m research.alt.insiders            reads DATA/sec/insiders/*.zip and writes DATA/out/i.json, i_trades.csv
-Zip layout (SUBMISSION, REPORTINGOWNER, NONDERIV_TRANS as TSV) and column names are from memory, unverified."""
+Tables used: SUBMISSION, REPORTINGOWNER, NONDERIV_TRANS."""
 import csv
 import datetime as dt
 import io
 import os
+import re
 import sys
 import zipfile
 from collections import defaultdict
@@ -14,17 +15,16 @@ from research.alt import common
 from research.alt.events8k import Book
 
 SPLIT = "2018-12-31"
-# URL pattern from memory, unverified; www.sec.gov refuses clients without a declared contact.
-URL = "https://www.sec.gov/files/structureddata/data/insider-transactions-data-sets/{year}q{q}_form345.zip"
+PAGE = "https://www.sec.gov/data-research/sec-markets-data/insider-transactions-data-sets"
 
 
-def download(first=2006, last=2026):
+def download():
     agent = os.environ.get("SEC_USER_AGENT")
     if not agent:
         sys.exit("SEC_USER_AGENT is not set. Set it to your own contact (name and email) before downloading from sec.gov.")
-    for y in range(first, last + 1):
-        for q in range(1, 5):
-            common.fetch(URL.format(year=y, q=q), f"sec/insiders/{y}q{q}_form345.zip", agent=agent, gap=0.2, missing_ok=True)
+    page = common.fetch(PAGE, "sec/insiders/page.html", agent=agent).decode("utf-8", "replace")
+    for link in sorted(set(re.findall(r'href="(/files/[^"]*_form345\.zip)"', page))):
+        common.fetch("https://www.sec.gov" + link, "sec/insiders/" + link.rsplit("/", 1)[1], agent=agent)
 
 
 def table(z, name):
@@ -67,14 +67,23 @@ def purchases(z):
     return out
 
 
+def buyers(filings):
+    """Number of separate buyers: filings that share an owner, or were signed jointly, are one buyer."""
+    groups = []
+    for _, _, owners in filings:
+        linked = [g for g in groups if g & owners]
+        groups = [g for g in groups if not g & owners] + [set(owners).union(*linked)]
+    return len(groups)
+
+
 def signals(filings):
-    """Filing dates, for one issuer, that lift distinct purchasing owners filed in the last 30 days from under 3 to 3+.
+    """Filing dates, for one issuer, that lift separate buyers filed in the last 30 days from under 3 to 3 or more.
     filings: [(date, accession, owners)]. A day counts if 0 <= days back < 30."""
     filings, out = sorted(filings, key=lambda f: f[:2]), []
     for i, (d, _, owners) in enumerate(filings):
         t = dt.date.fromisoformat(d)
-        before = set().union(*(o for f, _, o in filings[:i] if (t - dt.date.fromisoformat(f)).days < 30), set())
-        if len(before) < 3 <= len(before | owners):
+        before = [f for f in filings[:i] if (t - dt.date.fromisoformat(f[0])).days < 30]
+        if buyers(before) < 3 <= buyers(before + [filings[i]]):
             out.append(d)
     return out
 
@@ -91,10 +100,13 @@ def main():
                 ticker_of[cik] = sym                  # last seen symbol for the issuer
     spy, iwm, book = common.bars("SPY"), common.bars("IWM"), Book()
     for n, (cik, fs) in enumerate(sorted(by_issuer.items())):
+        days = signals(fs)
+        if not days:
+            continue
         sym = ticker_of[cik].replace(".", "-")
         sym = None if sym in ("", "NONE", "N/A") else sym
         b = common.bars(sym) if sym else None
-        for d in signals(fs):
+        for d in days:
             book.add("I", cik, sym, d, b, d, 1, spy, iwm)
         if n % 500 == 499:
             print(n + 1, "issuers", len(book.trades), "trades", file=sys.stderr, flush=True)

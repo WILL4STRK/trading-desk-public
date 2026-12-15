@@ -104,7 +104,8 @@ class Insiders(unittest.TestCase):
                                             ("2020-01-10", "C"), ("2020-01-12", "D"))), ["2020-01-10"])
         self.assertEqual(insiders.signals(f(("2020-01-01", "A"), ("2020-01-15", "B"), ("2020-01-30", "C"))), ["2020-01-30"])
         self.assertEqual(insiders.signals(f(("2020-01-01", "A"), ("2020-01-15", "B"), ("2020-01-31", "C"))), [])  # A is 30 days back
-        self.assertEqual(insiders.signals(f(("2020-01-01", "A"), ("2020-01-02", "ABC"))), ["2020-01-02"])  # one filing, three owners
+        self.assertEqual(insiders.signals(f(("2020-01-01", "A"), ("2020-01-02", "ABC"))), [])  # joint filers are one buyer
+        self.assertEqual(insiders.signals(f(("2020-01-01", "ABC"), ("2020-01-02", "D"), ("2020-01-03", "E"))), ["2020-01-03"])
 
     def test_parser_on_a_synthetic_zip(self):
         def tsv(head, *rows):

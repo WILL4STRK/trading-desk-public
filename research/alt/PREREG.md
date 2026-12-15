@@ -65,3 +65,5 @@ from the first run. No result may be claimed until a separate rule file is writt
    run averaged all 13 for every decision, so Brazilian winter weather drove US summer trades. The corrected run uses
    only the deciding country's points. Both runs are reported. Because the first result was already known, the
    corrected run is weaker evidence than an untouched test, whatever it shows.
+2. I, 2026-12-15, made before any insider return was computed. Filers that sign one Form 4 together, or share an owner
+   across filings, count as one buyer. Otherwise one fund filing under three names would count as a cluster.
