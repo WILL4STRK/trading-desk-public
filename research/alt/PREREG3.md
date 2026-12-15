@@ -33,4 +33,14 @@ Its labels are reported, but they do not decide anything here.
 
 ## Deviations
 
-None yet.
+1. 2026-12-15, after the first judging result was seen (Sharpe 0.95 after cost, p = 0.002). Two faults in the test made
+   it look better than it is. Both fixes can only be judged on data already seen once, so the corrected run is weaker
+   evidence than a fresh test. Both runs are reported. The corrected run C decides.
+   - Look-ahead through split adjustment. Yahoo divides old prices by every later split. An alpha that compares price
+     levels between stocks, such as gtja191_126 = (close+high+low)/3, then buys the stocks that will split later, which
+     are the ones that will rise. Fix: multiply each stock's prices by a random constant and divide its volume by it. An
+     alpha whose daily portfolio changes by more than 2% of gross weight is dropped from both periods.
+   - Stocks counted before they were in the index. A stock added in 2024 because it had risen was bought in 2021. Fix: a
+     stock has a signal only from its "Date added" in the Wikipedia table. Companies that left the index are still
+     missing, so some survivor bias remains.
+   - Runs: A as first made, B with the first fix, C with both. The 20 best are chosen again in each.
