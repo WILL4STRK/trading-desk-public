@@ -79,10 +79,12 @@ def buyers(filings):
 def signals(filings):
     """Filing dates, for one issuer, that lift separate buyers filed in the last 30 days from under 3 to 3 or more.
     filings: [(date, accession, owners)]. A day counts if 0 <= days back < 30."""
-    filings, out = sorted(filings, key=lambda f: f[:2]), []
-    for i, (d, _, owners) in enumerate(filings):
-        t = dt.date.fromisoformat(d)
-        before = [f for f in filings[:i] if (t - dt.date.fromisoformat(f[0])).days < 30]
+    filings, out, start = sorted(filings, key=lambda f: f[:2]), [], 0
+    for i, (d, _, _) in enumerate(filings):
+        oldest = (dt.date.fromisoformat(d) - dt.timedelta(29)).isoformat()
+        while filings[start][0] < oldest:
+            start += 1
+        before = filings[start:i]
         if buyers(before) < 3 <= buyers(before + [filings[i]]):
             out.append(d)
     return out
