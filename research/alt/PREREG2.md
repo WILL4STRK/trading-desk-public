@@ -59,6 +59,26 @@ Direction is fixed here. "Site" means headquarters plus the production sites tha
 - A GDELT spike is a day whose article count is at least 10 and at least 5 times the median of the previous 60 days.
 - WIKI follows published attention studies, which find a short rise and later reversal. 20 sessions is also run long.
 
+## Round 2 primary tests
+
+Added 2026-12-15 from the models' idea list, after the weather and disaster returns were seen and before any return for
+these events was computed. Same formulas, periods and pass rule. Holm, Benjamini-Hochberg and the deflated Sharpe count
+the tests of both rounds together. 8-K tests use original 8-Ks of the universe's companies. Their public date is the
+Eastern calendar date of acceptance, moved back one day when accepted before 09:30, so entry is the next open.
+
+| id | event | public date | direction |
+| --- | --- | --- | --- |
+| 8K-EXEC | 8-K item 5.02, officer or director change, without item 2.02 | acceptance | short |
+| 8K-LAYOFF | 8-K item 2.05, exit or layoff costs | acceptance | short |
+| 8K-IMPAIR | 8-K item 2.06, impairment | acceptance | short |
+| 8K-CYBER | 8-K item 1.05, material cyber incident (from 2023-12) | acceptance | short |
+| KEV | CISA adds an actively exploited flaw in the company's product (from 2021-11) | date added | short |
+| RAIL | FRA rail accident with $1 million or more of reported damage, CSX, NSC or UNP | accident day | short |
+| FIRE-SITE | wildfire of 10,000 acres or more within 50 km of a site | 3 days after discovery | short |
+| UNION | NLRB union election at the company | election tally date | short |
+
+8K-CYBER and KEV have no development period, so they cannot pass. They are reported for information.
+
 ## Known limits
 
 - Headquarters and sites are today's, not those at the time.
